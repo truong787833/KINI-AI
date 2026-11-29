@@ -889,10 +889,22 @@ async function sendMessage() {
 
         let streamingSucceeded = false;
         try {
-            const streamRes = await fetch("/api/chat/stream", {
-                method: "POST",
-                body: formData
-            });
+            let streamRes = null;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    streamRes = await fetch("/api/chat/stream", {
+                        method: "POST",
+                        body: formData
+                    });
+                    break;
+                } catch (netErr) {
+                    if (attempt === 0) {
+                        await new Promise(r => setTimeout(r, 1200));
+                        continue;
+                    }
+                    throw netErr;
+                }
+            }
 
             if (streamRes.ok && streamRes.body) {
                 removeLoadingMessage(loadingId);

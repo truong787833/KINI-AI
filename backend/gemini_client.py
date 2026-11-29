@@ -488,6 +488,44 @@ def verify_and_refine_answer(
     return "VERIFIED_OK"
 
 
+def _get_models_for_mode(model_mode: str) -> List[str]:
+    """Chuỗi mô hình mạnh & dự phòng đa tầng đã xác thực hoạt động trên API."""
+    if model_mode in ["flash-3.5", "gemini-3.5-flash"]:
+        return [
+            "gemini-3.5-flash",
+            "gemini-3.8-flash",
+            "gemini-3-flash-preview",
+            "gemini-2.5-flash",
+            "gemini-flash-latest",
+            "gemini-flash-lite-latest",
+        ]
+    elif model_mode in ["flash-3.8", "gemini-3.8-flash"]:
+        return [
+            "gemini-3.8-flash",
+            "gemini-3.5-flash",
+            "gemini-3-flash-preview",
+            "gemini-2.5-flash",
+            "gemini-flash-latest",
+            "gemini-flash-lite-latest",
+        ]
+    elif model_mode == "pro":
+        return [
+            "gemini-3.1-pro-preview",
+            "gemini-2.5-pro",
+            "gemini-pro-latest",
+            "gemini-3.8-flash",
+            "gemini-2.5-flash",
+        ]
+    else:
+        return [
+            "gemini-3.8-flash",
+            "gemini-3.1-flash-lite",
+            "gemini-3.5-flash-lite",
+            "gemini-2.5-flash",
+            "gemini-flash-lite-latest",
+        ]
+
+
 def ask_gemini(
     messages: List[Dict[str, str]], 
     api_key: Optional[str] = None, 
@@ -561,39 +599,8 @@ def ask_gemini(
             "parts": [{"text": sys_inst}]
         }
 
-    # Lựa chọn danh sách mô hình dựa trên model_mode (đã loại bỏ các model 404 và ưu tiên bản phản hồi nhanh, ổn định)
-    if model_mode in ["flash-3.5", "gemini-3.5-flash"]:
-        models_to_try = [
-            "gemini-3-flash-preview",
-            "gemini-3.5-flash",
-            "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite",
-            "gemini-flash-lite-latest"
-        ]
-    elif model_mode in ["flash-3.8", "gemini-3.8-flash"]:
-        models_to_try = [
-            "gemini-3.8-flash",
-            "gemini-3-flash-preview",
-            "gemini-3.5-flash",
-            "gemini-3.1-flash-lite",
-            "gemini-flash-lite-latest"
-        ]
-    elif model_mode == "pro":
-        models_to_try = [
-            "gemini-3.1-pro-preview",
-            "gemini-3-flash-preview",
-            "gemini-3.5-flash",
-            "gemini-3.1-flash-lite",
-            "gemini-flash-lite-latest"
-        ]
-    else:
-        # Flash Lite mode: siêu tốc ~1.5s, cực kỳ ổn định, chính xác cao
-        models_to_try = [
-            "gemini-3.1-flash-lite",
-            "gemini-3-flash-preview",
-            "gemini-3.5-flash-lite",
-            "gemini-flash-lite-latest"
-        ]
+    # Lựa chọn danh sách mô hình dựa trên model_mode
+    models_to_try = _get_models_for_mode(model_mode)
     
     last_error = ""
     for model_name in models_to_try:
@@ -728,15 +735,8 @@ def ask_gemini_stream(
             "parts": [{"text": sys_inst}]
         }
 
-    # Chọn danh sách mô hình (đã loại bỏ model 404, ưu tiên bản nhanh & ổn định)
-    if model_mode in ["flash-3.5", "gemini-3.5-flash"]:
-        models_to_try = ["gemini-3-flash-preview", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"]
-    elif model_mode in ["flash-3.8", "gemini-3.8-flash"]:
-        models_to_try = ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"]
-    elif model_mode == "pro":
-        models_to_try = ["gemini-3.1-pro-preview", "gemini-3-flash-preview", "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"]
-    else:
-        models_to_try = ["gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"]
+    # Chọn danh sách mô hình mạnh & dự phòng đa tầng
+    models_to_try = _get_models_for_mode(model_mode)
 
     for model_name in models_to_try:
         for active_key in key_pool:
