@@ -19,7 +19,7 @@ def open_browser(url, delay=1.5):
 
 if __name__ == "__main__":
     PORT = int(os.environ.get("PORT", 8000))
-    HOST = "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1"
+    HOST = os.environ.get("KINI_HOST") or ("0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
     URL = f"http://{HOST}:{PORT}" if HOST != "0.0.0.0" else f"http://127.0.0.1:{PORT}"
 
     print("=" * 65)

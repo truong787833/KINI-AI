@@ -62,24 +62,19 @@ def open_kini_ai():
 def main():
     log_msg("=== KHỞI ĐỘNG KINI AI GLOBAL HOTKEY ===")
     
-    # 1. Đăng ký Alt + Space
-    res1 = user32.RegisterHotKey(None, HOTKEY_ID_ALT_SPACE, MOD_ALT | MOD_NOREPEAT, VK_SPACE)
-    # 2. Đăng ký Ctrl + Shift + K
+    # Chỉ đăng ký Ctrl + Shift + K (tránh xung đột Alt + Space với Google Gemini Desktop)
     res2 = user32.RegisterHotKey(None, HOTKEY_ID_CTRL_SHIFT_K, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_K)
-    
-    log_msg(f"Đăng ký Hotkey Alt+Space: {'Thành công' if res1 else 'Không thể đăng ký (đã bị chiếm)'}")
     log_msg(f"Đăng ký Hotkey Ctrl+Shift+K: {'Thành công' if res2 else 'Không thể đăng ký (đã bị chiếm)'}")
 
     msg = wintypes.MSG()
     try:
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == 0x0312: # WM_HOTKEY
-                if msg.wParam in [HOTKEY_ID_ALT_SPACE, HOTKEY_ID_CTRL_SHIFT_K]:
+                if msg.wParam == HOTKEY_ID_CTRL_SHIFT_K:
                     open_kini_ai()
             user32.TranslateMessage(ctypes.byref(msg))
             user32.DispatchMessageW(ctypes.byref(msg))
     finally:
-        user32.UnregisterHotKey(None, HOTKEY_ID_ALT_SPACE)
         user32.UnregisterHotKey(None, HOTKEY_ID_CTRL_SHIFT_K)
         log_msg("Đã hủy đăng ký hotkey và thoát.")
 

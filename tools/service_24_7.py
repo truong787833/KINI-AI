@@ -40,8 +40,10 @@ def start_backend():
     log("Đang khởi động Backend KINI AI (FastAPI / Uvicorn)...")
     env = os.environ.copy()
     env["PORT"] = "8000"  # Chống tự động mở popup trình duyệt
+    env["KINI_HOST"] = "127.0.0.1"  # Chỉ lắng nghe cục bộ, tránh cảnh báo Tường lửa Windows
+    py_exe = sys.executable.replace("pythonw.exe", "python.exe")
     proc = subprocess.Popen(
-        [sys.executable, os.path.join(BASE_DIR, "run.py")],
+        [py_exe, os.path.join(BASE_DIR, "run.py")],
         cwd=BASE_DIR,
         env=env,
         stdout=subprocess.DEVNULL,
@@ -114,7 +116,59 @@ def start_hotkey():
     log(f"Global Desktop Hotkey Listener PID: {proc.pid}")
     return proc
 
+def sync_netlify_portal(target_url: str):
+    """Cập nhật tự động thư mục netlify_portal và đẩy lên Netlify nếu có netlify_config.json"""
+    portal_dir = os.path.join(BASE_DIR, "netlify_portal")
+    os.makedirs(portal_dir, exist_ok=True)
+    redirects_path = os.path.join(portal_dir, "_redirects")
+    index_path = os.path.join(portal_dir, "index.html")
+    try:
+        with open(redirects_path, "w", encoding="utf-8") as f:
+            f.write(f"/*  {target_url}/:splat  302!\n")
+        if os.path.exists(index_path):
+            with open(index_path, "r", encoding="utf-8") as f:
+                html = f.read()
+            html = re.sub(r'https://[a-zA-Z0-9-]+\.trycloudflare\.com', target_url, html)
+            with open(index_path, "w", encoding="utf-8") as f:
+                f.write(html)
+    except Exception as e:
+        log(f"Lỗi cập nhật netlify_portal: {e}")
+
+    cfg_path = os.path.join(BASE_DIR, "netlify_config.json")
+    if os.path.exists(cfg_path):
+        try:
+            import json, zipfile, io, requests
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            site_id = cfg.get("site_id", "").strip()
+            token = cfg.get("token", "").strip()
+            if site_id and token:
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                    zf.write(redirects_path, "_redirects")
+                    if os.path.exists(index_path):
+                        zf.write(index_path, "index.html")
+                buf.seek(0)
+                r = requests.post(
+                    f"https://api.netlify.com/api/v1/sites/{site_id}/deploys",
+                    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/zip"},
+                    data=buf.read(),
+                    timeout=15
+                )
+                if r.status_code in (200, 201):
+                    log(f"[NETLIFY] Đã tự động đồng bộ link mới lên https://kini-ai-chat.netlify.app thành công!")
+                else:
+                    log(f"[NETLIFY] Lỗi đồng bộ HTTP {r.status_code}: {r.text[:150]}")
+        except Exception as e:
+            log(f"[NETLIFY] Lỗi deploy tự động: {e}")
+
 def main():
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if s.connect_ex(("127.0.0.1", 8000)) == 0:
+            log("Cổng 8000 đã có tiến trình KINI AI đang chạy. Bỏ qua khởi chạy trùng.")
+            return
+
     log("==================================================")
     log("  KINI AI - DỊCH VỤ GIÁM SÁT & DUY TRÌ 24/24")
     log("==================================================")
@@ -172,6 +226,7 @@ def main():
                         f.write(f"{current_url}\nCập nhật lúc: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
                 except Exception:
                     pass
+                sync_netlify_portal(current_url)
 
         except Exception as e:
             log(f"Lỗi trong vòng lặp giám sát: {e}")
