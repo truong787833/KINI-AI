@@ -12,7 +12,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-from typing import Optional, List, Tuple
+from typing import Optional, List, Tuple, Dict
 
 EXPORTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "generated_images")
 os.makedirs(EXPORTS_DIR, exist_ok=True)
@@ -80,40 +80,44 @@ def _strip_chat_chatter(lines: List[str]) -> List[str]:
     intro_markers = (
         "thưa anh", "thưa chị", "chào anh", "chào bạn", "dưới đây là",
         "để anh có thể", "em đã hiểu", "em xin gửi", "sau đây là",
+        "báo cáo anh", "em đã dựng lại", "em đã tiếp nhận",
     )
     first_doc_idx = None
-    has_intro = any(any(m in ln.lower() for m in intro_markers) for ln in lines[:8])
+    has_intro = any(any(m in ln.lower() for m in intro_markers) for ln in lines[:10])
     if has_intro:
-        for idx, ln in enumerate(lines[:20]):
+        for idx, ln in enumerate(lines[:24]):
             low = re.sub(r"<[^>]+>", "", ln).strip().lower()
-            if not low:
+            if not low or _is_divider_line(ln):
                 continue
-            if any(m in low for m in intro_markers) or low.endswith("trực tiếp:") or low.endswith("như sau:"):
+            if any(m in low for m in intro_markers) or low.endswith("trực tiếp:") or low.endswith("như sau:") or low.endswith("màn hình:"):
                 continue
-            # Nếu gặp bảng Quốc hiệu, hoặc tên cơ quan (UBND, BCH, ĐỒN, CÔNG TY, SỞ, BỘ...), hoặc KẾ HOẠCH/BÁO CÁO
+            # Nếu gặp bảng Quốc hiệu, hoặc Kính gửi, hoặc tên cơ quan, hoặc KẾ HOẠCH/BÁO CÁO/DANH SÁCH
             if (
                 "cộng hòa xã hội" in low
+                or low.startswith("kính gửi:")
                 or (ln.strip().startswith("|") and "cộng hòa" in low)
-                or re.match(r"^(bch|ubnd|ban |đồn |công ty|sở |bộ |trường |kế hoạch|báo cáo|tờ trình|công văn|quyết định|thông báo)\b", low)
+                or re.match(r"^(bch|ubnd|ban |đồn |công ty|sở |bộ |trường |kế hoạch|báo cáo|tờ trình|công văn|quyết định|thông báo|danh sách)\b", low)
                 or ln.strip().startswith("# ")
+                or "<h" in ln.lower()
+                or "__kini_table_" in low
             ):
                 first_doc_idx = idx
                 break
     if first_doc_idx is not None and first_doc_idx > 0:
         lines = lines[first_doc_idx:]
 
-    # 2. Cắt phần lời kết/hướng dẫn chat ở cuối (sau phần chữ ký hoặc nội dung chính)
+    # 2. Cắt phần lời kết/hướng dẫn chat hoặc code Python ở cuối
     outro_markers = (
         "📂", "👉", "💡", "file word đã sẵn sàng", "em đã tự động tạo",
         "em đã tự động sinh", "anh chỉ cần mở", "anh chỉ cần bấm",
         "hướng dẫn tải file thật", "nếu anh cần điều chỉnh", "nếu anh muốn",
+        "bản trình bày này đã gộp", "anh trường kiểm tra xem",
+        "để anh không phải mất công", "from docx import",
     )
     cut_idx = len(lines)
-    start_scan = max(0, len(lines) - 18)
-    for idx in range(start_scan, len(lines)):
+    for idx in range(len(lines)):
         low = lines[idx].strip().lower()
         if any(m in low for m in outro_markers):
-            # Nếu ngay trước đó là dòng '---', cắt luôn dòng '---'
             cut_idx = idx - 1 if (idx > 0 and _is_divider_line(lines[idx - 1])) else idx
             break
     return lines[:cut_idx]
@@ -232,31 +236,77 @@ def _render_admin_header(doc, left_lines: List[str], right_lines: List[str]) -> 
 
 
 def _render_html_table(doc, table_html: str) -> None:
-    rows_raw = re.findall(r"(?is)<tr[^>]*>(.*?)</tr>", table_html)
-    if not rows_raw:
-        return
-    parsed_rows: List[List[str]] = []
-    for r_html in rows_raw:
-        cells = re.findall(r"(?is)<t[dh][^>]*>(.*?)</t[dh]>", r_html)
-        if cells:
-            parsed_rows.append(cells)
-    if not parsed_rows:
+    from bs4 import BeautifulSoup
+    soup = BeautifulSoup(table_html, "html.parser")
+    tr_tags = soup.find_all("tr")
+    if not tr_tags:
         return
 
-    num_cols = max(len(r) for r in parsed_rows)
-    table = doc.add_table(rows=len(parsed_rows), cols=num_cols)
+    is_signature_table = "nơi nhận" in table_html.lower() or "t/m" in table_html.lower() or "ký tên" in table_html.lower()
+
+    # Tính số cột thực tế (tính cả colspan)
+    grid_rows: List[List[Tuple[int, int, int, int, str, bool, bool]]] = []
+    occupied: Dict[Tuple[int, int], bool] = {}
+    max_cols = 0
+
+    for r_idx, tr in enumerate(tr_tags):
+        row_items = []
+        c_idx = 0
+        is_tr_bold = "font-weight: bold" in (tr.get("style") or "").lower()
+        for cell_tag in tr.find_all(["th", "td"], recursive=False):
+            while occupied.get((r_idx, c_idx)):
+                c_idx += 1
+            rs = max(1, int(cell_tag.get("rowspan") or 1))
+            cs = max(1, int(cell_tag.get("colspan") or 1))
+            for dr in range(rs):
+                for dc in range(cs):
+                    occupied[(r_idx + dr, c_idx + dc)] = True
+            is_th = (cell_tag.name == "th")
+            cell_inner = "".join(str(x) for x in cell_tag.contents)
+            row_items.append((r_idx, c_idx, rs, cs, cell_inner, is_th or is_tr_bold, is_th))
+            max_cols = max(max_cols, c_idx + cs)
+            c_idx += cs
+        if row_items:
+            grid_rows.append(row_items)
+
+    if not grid_rows or max_cols == 0:
+        return
+
+    num_rows = max(r_idx + rs for row in grid_rows for (r_idx, _, rs, _, _, _, _) in row)
+
+    # Nếu bảng dữ liệu nhiều cột (>= 7 cột), tự động xoay khổ giấy A4 Ngang để bảng rộng rãi đẹp mắt
+    if not is_signature_table and max_cols >= 7:
+        for sec in doc.sections:
+            if sec.page_width < sec.page_height:
+                sec.page_width = Mm(297)
+                sec.page_height = Mm(210)
+                sec.top_margin = Mm(15)
+                sec.bottom_margin = Mm(15)
+                sec.left_margin = Mm(20)
+                sec.right_margin = Mm(15)
+
+    table = doc.add_table(rows=num_rows, cols=max_cols)
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     table.autofit = False
 
-    is_signature_table = "nơi nhận" in table_html.lower() or "t/m" in table_html.lower() or "ký tên" in table_html.lower()
     if is_signature_table or "border: none" in table_html.lower():
         _set_table_borderless(table)
+    else:
+        try:
+            table.style = "Table Grid"
+        except Exception:
+            pass
 
-    for r_idx, row_cells in enumerate(parsed_rows):
-        for c_idx, cell_html in enumerate(row_cells):
-            cell = table.rows[r_idx].cells[c_idx]
-            if is_signature_table and num_cols == 2:
+    data_font_size = 11 if max_cols >= 6 else 13
+
+    for row_items in grid_rows:
+        for (r_idx, c_idx, rs, cs, cell_html, is_bold_cell, is_th) in row_items:
+            cell = table.cell(r_idx, c_idx)
+            if rs > 1 or cs > 1:
+                cell.merge(table.cell(r_idx + rs - 1, c_idx + cs - 1))
+            if is_signature_table and max_cols == 2:
                 cell.width = Mm(82) if c_idx == 0 else Mm(83)
+
             cell_text = _clean_html_inline(cell_html)
             lines = [ln.strip() for ln in cell_text.split("\n")]
             cell.text = ""
@@ -271,32 +321,20 @@ def _render_html_table(doc, table_html: str) -> None:
                     continue
                 p = cell.paragraphs[0] if p_idx == 0 else cell.add_paragraph()
                 p_idx += 1
-                p.paragraph_format.space_before = Pt(0)
+                p.paragraph_format.space_before = Pt(1)
                 p.paragraph_format.space_after = Pt(2)
                 p.paragraph_format.line_spacing = 1.15
                 if is_signature_table and c_idx == 0:
                     p.alignment = WD_ALIGN_PARAGRAPH.LEFT
                     is_noi_nhan = "nơi nhận" in ln.lower()
-                    _add_formatted_runs(
-                        p,
-                        ln,
-                        font_size=12 if is_noi_nhan else 11,
-                        default_bold=is_noi_nhan,
-                        default_italic=is_noi_nhan,
-                    )
+                    _add_formatted_runs(p, ln, font_size=12 if is_noi_nhan else 11, default_bold=is_noi_nhan, default_italic=is_noi_nhan)
                 elif is_signature_table and c_idx == 1:
                     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
                     is_note = ln.startswith("(") or ln.startswith("*(")
-                    _add_formatted_runs(
-                        p,
-                        ln,
-                        font_size=13,
-                        default_bold=not is_note,
-                        default_italic=is_note,
-                    )
+                    _add_formatted_runs(p, ln, font_size=13, default_bold=not is_note, default_italic=is_note)
                 else:
-                    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
-                    _add_formatted_runs(p, ln, font_size=13)
+                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER if (is_th or (cs == 1 and len(ln) <= 12)) else WD_ALIGN_PARAGRAPH.LEFT
+                    _add_formatted_runs(p, ln, font_size=data_font_size, default_bold=is_bold_cell)
 
 
 def export_text_to_docx(content: str, title: str = "Tài Liệu KINI AI") -> str:
@@ -318,6 +356,13 @@ def export_text_to_docx(content: str, title: str = "Tài Liệu KINI AI") -> str
         section.left_margin = Mm(30)
         section.right_margin = Mm(15)
 
+    # 0. Dọn comment HTML <!-- ... --> và dấu ngoặc kép thừa bọc thẻ HTML nếu có
+    cleaned_input = re.sub(r"(?is)<!--.*?-->", "", content or "")
+    cleaned_input = re.sub(r'(?m)^"(<[^>]+>.*)"$', r"\1", cleaned_input)
+    cleaned_input = cleaned_input.replace('""', '"')
+    # Loại bỏ phần code Python mẫu (import os ... doc.save(...)) nếu AI lỡ xuất kèm cuối tin nhắn
+    cleaned_input = re.sub(r"(?is)\nimport os\s*\nfrom docx import.*$", "", cleaned_input)
+
     # 1. Tách các bảng HTML (<table>...</table>) ra trước để dựng thành bảng Word thật
     tables_found: List[str] = []
 
@@ -326,10 +371,13 @@ def export_text_to_docx(content: str, title: str = "Tài Liệu KINI AI") -> str
         tables_found.append(match.group(0))
         return f"\n__KINI_TABLE_{idx}__\n"
 
-    processed = re.sub(r"(?is)<table\b[^>]*>.*?</table>", _replace_table, content or "")
+    processed = re.sub(r"(?is)<table\b[^>]*>.*?</table>", _replace_table, cleaned_input)
 
-    # 2. Chuẩn hóa <br> thành xuống dòng, bỏ thẻ <div> mở/đóng nhưng giữ đánh dấu căn giữa nếu có (trừ khối Quốc hiệu float:right)
+    # 2. Chuẩn hóa <br>, <h3>, <p> thành xuống dòng, giữ đánh dấu căn giữa nếu có
     processed = re.sub(r"(?i)<br\s*/?>\s*\n?", "\n", processed)
+    processed = re.sub(r"(?is)<h[1-3][^>]*text-align:\s*center[^>]*>(.*?)</h[1-3]>", lambda m: "\n__CENTER_START__\n" + m.group(1) + "\n__CENTER_END__\n", processed)
+    processed = re.sub(r"(?is)<p[^>]*text-align:\s*center[^>]*>(.*?)</p>", lambda m: "\n__CENTER_START__\n" + m.group(1) + "\n__CENTER_END__\n", processed)
+    processed = re.sub(r"(?i)</?p[^>]*>", "\n", processed)
 
     def _mark_center_div(m):
         full_tag = m.group(0)
