@@ -5573,3 +5573,128 @@ async function restoreClientVaultFromBrowserIfNeeded() {
         }
     } catch (e) {}
 }
+
+
+// ============================================================
+// GIAO DIỆN NỀN ĐỘNG & KÍNH MỜ (GEMINI-CHAN LIVE / FURINA / WLOP)
+// ============================================================
+const KINI_LIVE_THEMES = {
+    "default": { label: "KINI Dark (Mặc định)", type: "none" },
+    "gemini-chan-live": {
+        label: "Gemini-chan Live (Nền động + Kính tím)",
+        type: "video",
+        video: "/static/themes/wallpapergeminichan.mp4",
+        poster: "/static/themes/wallpapergeminichan-poster.webp"
+    },
+    "furina-live": {
+        label: "Furina Live (Nền động + Kính xanh)",
+        type: "video",
+        video: "/static/themes/furina-bg.mp4",
+        poster: "/static/themes/furina-poster.webp"
+    },
+    "wlop-cosmic": {
+        label: "WLOP Cosmic (Vũ trụ 2K + Kính vàng xanh)",
+        type: "image",
+        poster: "/static/themes/wlop_cosmic_2k.webp"
+    }
+};
+
+function applyKiniLiveTheme(themeKey, glassEnabled) {
+    const key = KINI_LIVE_THEMES[themeKey] ? themeKey : "default";
+    const glass = glassEnabled !== false;
+    try {
+        localStorage.setItem("kini_ui_theme", key);
+        localStorage.setItem("kini_ui_glass", glass ? "on" : "off");
+    } catch (_) {}
+
+    const videoEl = document.getElementById("kini-live-video");
+    const posterEl = document.getElementById("kini-live-poster");
+    const selectEl = document.getElementById("setting-live-theme");
+    const glassEl = document.getElementById("setting-glass-blur");
+
+    if (selectEl) selectEl.value = key;
+    if (glassEl) glassEl.checked = glass;
+
+    if (key === "default") {
+        document.body.removeAttribute("data-kini-theme");
+        document.body.removeAttribute("data-kini-glass");
+        if (videoEl) {
+            videoEl.pause();
+            videoEl.removeAttribute("src");
+            videoEl.style.display = "none";
+        }
+        if (posterEl) {
+            posterEl.removeAttribute("src");
+            posterEl.style.display = "none";
+        }
+        return;
+    }
+
+    document.body.setAttribute("data-kini-theme", key);
+    document.body.setAttribute("data-kini-glass", glass ? "on" : "off");
+
+    const cfg = KINI_LIVE_THEMES[key];
+    if (cfg.type === "video" && videoEl) {
+        if (posterEl) {
+            posterEl.src = cfg.poster;
+            posterEl.style.display = "block";
+        }
+        if (videoEl.getAttribute("src") !== cfg.video) {
+            videoEl.src = cfg.video;
+            videoEl.load();
+        }
+        videoEl.muted = true;
+        videoEl.loop = true;
+        videoEl.playsInline = true;
+        videoEl.poster = cfg.poster;
+        videoEl.style.display = "block";
+        videoEl.play().catch(() => {});
+    } else if (cfg.type === "image" && posterEl) {
+        if (videoEl) {
+            videoEl.pause();
+            videoEl.removeAttribute("src");
+            videoEl.style.display = "none";
+        }
+        posterEl.src = cfg.poster;
+        posterEl.style.display = "block";
+    }
+}
+
+function initKiniLiveTheme() {
+    const savedTheme = localStorage.getItem("kini_ui_theme") || "default";
+    const savedGlass = localStorage.getItem("kini_ui_glass") !== "off";
+    applyKiniLiveTheme(savedTheme, savedGlass);
+
+    const selectEl = document.getElementById("setting-live-theme");
+    const glassEl = document.getElementById("setting-glass-blur");
+    const quickBtn = document.getElementById("btn-quick-theme");
+
+    if (selectEl) {
+        selectEl.addEventListener("change", () => {
+            applyKiniLiveTheme(selectEl.value, glassEl ? glassEl.checked : true);
+        });
+    }
+    if (glassEl) {
+        glassEl.addEventListener("change", () => {
+            applyKiniLiveTheme(selectEl ? selectEl.value : (localStorage.getItem("kini_ui_theme") || "default"), glassEl.checked);
+        });
+    }
+    if (quickBtn) {
+        quickBtn.addEventListener("click", () => {
+            const order = ["default", "gemini-chan-live", "furina-live", "wlop-cosmic"];
+            const curr = localStorage.getItem("kini_ui_theme") || "default";
+            const next = order[(order.indexOf(curr) + 1) % order.length];
+            const glass = localStorage.getItem("kini_ui_glass") !== "off";
+            applyKiniLiveTheme(next, glass);
+            if (typeof showToast === "function") {
+                showToast("🎨 Giao diện: " + KINI_LIVE_THEMES[next].label);
+            }
+        });
+    }
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initKiniLiveTheme);
+} else {
+    initKiniLiveTheme();
+}

@@ -17,6 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/style.css?v=20261126_2252">
+    <link rel="stylesheet" href="/static/themes_glass.css?v=20261201_2030">
     <!-- marked.js: Render Markdown đẹp như ChatGPT/Gemini -->
     <script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js"></script>
     <!-- highlight.js: Syntax Highlight code blocks -->
@@ -35,6 +36,12 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/markdown/markdown.min.js"></script>
 </head>
 <body>
+    <!-- Lớp Nền Động & Kính Mờ (Live Wallpaper Layer) -->
+    <div id="kini-live-backdrop" aria-hidden="true">
+        <video id="kini-live-video" autoplay loop muted playsinline style="display: none;"></video>
+        <img id="kini-live-poster" class="kini-live-bg-img" alt="" style="display: none;">
+        <div class="kini-live-overlay"></div>
+    </div>
     <div class="app-container">
         <!-- Sidebar Drawer (Lịch sử & Quản lý) -->
         <aside class="sidebar" id="sidebar">
@@ -141,6 +148,8 @@
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                         <span class="btn-text">Đoạn chat mới</span>
                     </button>
+                    <!-- Đổi Nhanh Giao Diện Nền Động -->
+                    <button class="btn-icon" id="btn-quick-theme" title="Đổi Giao Diện Nền Động & Kính Mờ (KINI Dark / Gemini-chan Live / Furina Live / WLOP Cosmic)" style="font-size: 1.05rem;">🎨</button>
                     <!-- Cài Đặt -->
                     <button class="btn-icon mobile-settings-btn" id="btn-top-settings" title="Cài Đặt & Tuỳ Chỉnh Hệ Thống">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -419,7 +428,11 @@
                 <!-- Slash Command Popup Menu (/) -->
                 <div class="slash-command-menu" id="slash-command-menu" style="display: none;">
                     <div class="slash-menu-header">⚡ LỆNH NHANH (SLASH COMMANDS)</div>
-                    <div class="slash-item active" data-cmd="/vibe" data-desc="✨ Vibe Coding - Tạo ngay Web App, Game từ ý tưởng và chạy trực tiếp">
+                    <div class="slash-item active" data-cmd="/agent" data-desc="🤖 AI Agent Tự Hành - Tự tra RAG, Web, tạo file, xuất Word/Excel ra Desktop">
+                        <span class="slash-cmd-badge">/agent</span>
+                        <span class="slash-cmd-desc">🤖 AI Agent Tự Hành - Tra RAG, tạo file, xuất Word/Excel</span>
+                    </div>
+                    <div class="slash-item" data-cmd="/vibe" data-desc="✨ Vibe Coding - Tạo ngay Web App, Game từ ý tưởng và chạy trực tiếp">
                         <span class="slash-cmd-badge">/vibe</span>
                         <span class="slash-cmd-desc">✨ Vibe Coding - Tạo ngay Web App, Game từ ý tưởng</span>
                     </div>
@@ -912,6 +925,20 @@
                 <div class="form-group" style="margin-top: 16px;">
                     <label>Lời Nhắc Tính Cách AI (System Persona)</label>
                     <textarea id="setting-persona" class="form-input" rows="4" placeholder="Dạy tính cách hoặc phong cách xưng hô riêng cho KINI AI tại đây (Ví dụ: 'Hãy xưng là Tôi và gọi tôi là Bạn', 'Trả lời ngắn gọn, logic')..."></textarea>
+                </div>
+
+                <div class="settings-divider" style="margin: 18px 0 12px; border-top: 1px solid var(--border-color);"></div>
+                <div style="font-size: 0.76rem; font-weight: 700; color: #c084fc; letter-spacing: 0.05em; margin-bottom: 8px;">🎨 GIAO DIỆN NỀN ĐỘNG & KÍNH MỜ (LIVE THEME)</div>
+                <div style="display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; margin-bottom: 6px;">
+                    <select id="setting-live-theme" class="form-input" style="margin: 0;">
+                        <option value="default">🌑 KINI Dark (Mặc định)</option>
+                        <option value="gemini-chan-live">✨ Gemini-chan Live (Nền động MP4 + Kính tím)</option>
+                        <option value="furina-live">❄️ Furina Live (Nền động MP4 + Kính xanh)</option>
+                        <option value="wlop-cosmic">🌌 WLOP Cosmic (Nền vũ trụ 2K + Kính vàng xanh)</option>
+                    </select>
+                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--text-primary); cursor: pointer; white-space: nowrap;">
+                        <input type="checkbox" id="setting-glass-blur" checked> Kính mờ
+                    </label>
                 </div>
 
                 <div class="settings-divider" style="margin: 18px 0 12px; border-top: 1px solid var(--border-color);"></div>
@@ -1453,6 +1480,6 @@
         </div>
     </div>
 
-    <script src="/static/app.js?v=20261126_2256"></script>
+    <script src="/static/app.js?v=20261201_2030"></script>
 </body>
 </html>

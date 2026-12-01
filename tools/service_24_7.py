@@ -4,6 +4,7 @@ import time
 import subprocess
 import re
 import signal
+import threading
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 TOOLS_DIR = os.path.join(BASE_DIR, "tools")
@@ -41,13 +42,16 @@ def start_backend():
     env = os.environ.copy()
     env["PORT"] = "8000"  # Chống tự động mở popup trình duyệt
     env["KINI_HOST"] = "127.0.0.1"  # Chỉ lắng nghe cục bộ, tránh cảnh báo Tường lửa Windows
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     py_exe = sys.executable.replace("pythonw.exe", "python.exe")
+    err_log = open(os.path.join(LOG_DIR, "backend_error.log"), "w", encoding="utf-8")
     proc = subprocess.Popen(
         [py_exe, os.path.join(BASE_DIR, "run.py")],
         cwd=BASE_DIR,
         env=env,
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stderr=err_log,
         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     )
     log(f"Backend PID: {proc.pid}")
@@ -162,61 +166,211 @@ def sync_netlify_portal(target_url: str):
         except Exception as e:
             log(f"[NETLIFY] Lỗi deploy tự động: {e}")
 
-def main():
+def acquire_single_instance_lock():
+    """Đảm bảo chỉ có 1 tiến trình service_24_7.py chạy tại một thời điểm trên Windows."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        mutex = kernel32.CreateMutexW(None, False, "Local\\KINI_AI_Service_24_7_Mutex")
+        if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+            return None
+        return mutex
+    except Exception:
+        return True
+
+
+def register_windows_shutdown_handlers(shutting_down: threading.Event, on_shutdown):
+    """Bắt sự kiện tắt máy/đăng xuất của Windows cho cả python.exe và pythonw.exe."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.windll.kernel32
+        user32 = ctypes.windll.user32
+
+        # 1. Console control handler (cho python.exe: CTRL_CLOSE/LOGOFF/SHUTDOWN)
+        HANDLER_ROUTINE = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.DWORD)
+
+        def _ctrl_handler(ctrl_type):
+            if ctrl_type in (0, 1, 2, 5, 6):
+                shutting_down.set()
+                on_shutdown(f"Windows Ctrl Event ({ctrl_type})")
+                return True
+            return False
+
+        ctrl_cb = HANDLER_ROUTINE(_ctrl_handler)
+        kernel32.SetConsoleCtrlHandler(ctrl_cb, True)
+        # Giữ tham chiếu tránh bị GC thu hồi
+        register_windows_shutdown_handlers._ctrl_cb = ctrl_cb
+
+        # 2. Hidden top-level window (cho pythonw.exe nhận WM_QUERYENDSESSION / WM_ENDSESSION)
+        def _wnd_loop():
+            WM_QUERYENDSESSION = 0x0011
+            WM_ENDSESSION = 0x0016
+            WNDPROC = ctypes.WINFUNCTYPE(
+                ctypes.c_ssize_t, ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t
+            )
+            user32.DefWindowProcW.argtypes = [
+                ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t
+            ]
+            user32.DefWindowProcW.restype = ctypes.c_ssize_t
+
+            def _wnd_proc(hwnd, msg, wparam, lparam):
+                if msg in (WM_QUERYENDSESSION, WM_ENDSESSION):
+                    shutting_down.set()
+                    on_shutdown(f"Windows Session End (0x{msg:04X})")
+                    return 1
+                return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+            wnd_cb = WNDPROC(_wnd_proc)
+
+            class WNDCLASSW(ctypes.Structure):
+                _fields_ = [
+                    ("style", wintypes.UINT),
+                    ("lpfnWndProc", WNDPROC),
+                    ("cbClsExtra", ctypes.c_int),
+                    ("cbWndExtra", ctypes.c_int),
+                    ("hInstance", wintypes.HINSTANCE),
+                    ("hIcon", wintypes.HICON),
+                    ("hCursor", wintypes.HICON),
+                    ("hbrBackground", wintypes.HBRUSH),
+                    ("lpszMenuName", wintypes.LPCWSTR),
+                    ("lpszClassName", wintypes.LPCWSTR),
+                ]
+
+            hinst = kernel32.GetModuleHandleW(None)
+            cls_name = f"KiniServiceShutdownWatcher_{os.getpid()}"
+            wc = WNDCLASSW()
+            wc.lpfnWndProc = wnd_cb
+            wc.hInstance = hinst
+            wc.lpszClassName = cls_name
+            user32.RegisterClassW(ctypes.byref(wc))
+
+            hwnd = user32.CreateWindowExW(
+                0x00000080,  # WS_EX_TOOLWINDOW
+                cls_name,
+                cls_name,
+                0,
+                0, 0, 0, 0,
+                None, None, hinst, None
+            )
+            if not hwnd:
+                return
+
+            msg = wintypes.MSG()
+            while not shutting_down.is_set():
+                ret = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
+                if ret <= 0:
+                    break
+                user32.TranslateMessage(ctypes.byref(msg))
+                user32.DispatchMessageW(ctypes.byref(msg))
+
+        t = threading.Thread(target=_wnd_loop, daemon=True)
+        t.start()
+    except Exception as e:
+        log(f"Không thể đăng ký Windows shutdown watcher: {e}")
+
+
+def is_port_8000_open():
     import socket
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        if s.connect_ex(("127.0.0.1", 8000)) == 0:
-            log("Cổng 8000 đã có tiến trình KINI AI đang chạy. Bỏ qua khởi chạy trùng.")
-            return
+        return s.connect_ex(("127.0.0.1", 8000)) == 0
+
+
+def main():
+    _mutex = acquire_single_instance_lock()
+    if _mutex is None:
+        log("Đã có một phiên bản service_24_7.py khác đang chạy. Bỏ qua khởi chạy trùng.")
+        return
+
+    if is_port_8000_open():
+        log("Cổng 8000 đã có tiến trình KINI AI đang chạy. Bỏ qua khởi chạy trùng.")
+        return
 
     log("==================================================")
     log("  KINI AI - DỊCH VỤ GIÁM SÁT & DUY TRÌ 24/24")
     log("==================================================")
 
+    shutting_down = threading.Event()
     backend_proc = start_backend()
     time.sleep(2)
     tunnel_proc = start_cloudflared()
     hotkey_proc = start_hotkey()
 
     current_url = None
+    terminate_lock = threading.Lock()
+
+    def stop_children(reason="tín hiệu dừng"):
+        with terminate_lock:
+            shutting_down.set()
+            log(f"Nhận {reason}. Đang dọn dẹp tiến trình con để tắt an toàn...")
+            for proc in (backend_proc, tunnel_proc, hotkey_proc):
+                try:
+                    if proc and proc.poll() is None:
+                        proc.terminate()
+                except Exception:
+                    pass
 
     def cleanup(signum, frame):
-        log("Nhận tín hiệu dừng dịch vụ. Đang dọn dẹp tiến trình con...")
-        try:
-            if backend_proc and backend_proc.poll() is None:
-                backend_proc.terminate()
-            if tunnel_proc and tunnel_proc.poll() is None:
-                tunnel_proc.terminate()
-            if hotkey_proc and hotkey_proc.poll() is None:
-                hotkey_proc.terminate()
-        except Exception:
-            pass
+        stop_children(f"signal {signum}")
         sys.exit(0)
 
     signal.signal(signal.SIGINT, cleanup)
     signal.signal(signal.SIGTERM, cleanup)
+    register_windows_shutdown_handlers(shutting_down, stop_children)
 
-    check_count = 0
-    while True:
+    # Mã thoát đặc trưng khi Windows đang tắt session (0xC0000142, 0x40010004)
+    SHUTDOWN_EXIT_CODES = {3221225794, -1073741502, 1073807364}
+    consecutive_backend_failures = 0
+
+    while not shutting_down.wait(3):
         try:
-            time.sleep(3)
-            check_count += 1
+            if shutting_down.is_set():
+                break
 
             # 1. Kiểm tra Backend
             if backend_proc.poll() is not None:
-                log(f"[CẢNH BÁO] Backend bị dừng (Code: {backend_proc.returncode}). Đang tự động khởi động lại...")
+                rc = backend_proc.returncode
+                if rc in SHUTDOWN_EXIT_CODES or shutting_down.is_set():
+                    stop_children(f"mã thoát tắt hệ thống ({rc})")
+                    break
+                consecutive_backend_failures += 1
+                if consecutive_backend_failures >= 5 and is_port_8000_open():
+                    log("[DỪNG] Cổng 8000 đã bị tiến trình khác chiếm sau nhiều lần thử. Dừng giám sát để tránh lặp.")
+                    stop_children("xung đột cổng 8000")
+                    break
+                log(f"[CẢNH BÁO] Backend bị dừng (Code: {rc}). Đang tự động khởi động lại...")
                 backend_proc = start_backend()
+            else:
+                consecutive_backend_failures = 0
+
+            if shutting_down.is_set():
+                break
 
             # 2. Kiểm tra Cloudflared
             if tunnel_proc.poll() is not None:
-                log(f"[CẢNH BÁO] Cloudflared bị dừng (Code: {tunnel_proc.returncode}). Đang tự động khởi động lại...")
+                rc = tunnel_proc.returncode
+                if rc in SHUTDOWN_EXIT_CODES or shutting_down.is_set():
+                    stop_children(f"mã thoát tắt hệ thống ({rc})")
+                    break
+                log(f"[CẢNH BÁO] Cloudflared bị dừng (Code: {rc}). Đang tự động khởi động lại...")
                 tunnel_proc = start_cloudflared()
+
+            if shutting_down.is_set():
+                break
 
             # 3. Kiểm tra Hotkey
             if hotkey_proc and hotkey_proc.poll() is not None:
+                if hotkey_proc.returncode in SHUTDOWN_EXIT_CODES or shutting_down.is_set():
+                    stop_children(f"mã thoát tắt hệ thống ({hotkey_proc.returncode})")
+                    break
                 hotkey_proc = start_hotkey()
 
-            # 3. Lấy URL đường dẫn trực tuyến
+            # 4. Lấy URL đường dẫn trực tuyến
             new_url = extract_tunnel_url()
             if new_url and new_url != current_url:
                 current_url = new_url
@@ -230,7 +384,10 @@ def main():
 
         except Exception as e:
             log(f"Lỗi trong vòng lặp giám sát: {e}")
-            time.sleep(5)
+            if shutting_down.wait(5):
+                break
+
+    stop_children("kết thúc vòng lặp")
 
 if __name__ == "__main__":
     main()

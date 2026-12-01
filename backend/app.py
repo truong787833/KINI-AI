@@ -73,6 +73,7 @@ AGENT_KEYWORDS = [
     "tạo thư mục cho máy tính", "tạo folder cho máy tính", "tạo app", "làm app", "viết phần mềm",
     "tạo file docx", "tạo file word", "tạo file excel", "tạo file trên desktop", "tạo trên desktop",
     "tạo file báo cáo", "làm bài báo cáo", "làm 1 bài báo cáo", "làm kế hoạch", "tạo file kế hoạch",
+    "xuất file word", "xuất file excel", "xuất word ra desktop", "lưu ra desktop", "ra desktop", "tra rag",
     "tạo trên màn hình desktop", "tạo web app", "tạo webapp", "tạo ứng dụng", "làm ứng dụng",
     "tạo trang web", "làm trang web", "tạo website", "làm website", "tạo phần mềm", "làm phần mềm"
 ]

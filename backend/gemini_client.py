@@ -489,40 +489,41 @@ def verify_and_refine_answer(
 
 
 def _get_models_for_mode(model_mode: str) -> List[str]:
-    """Chuỗi mô hình mạnh & dự phòng đa tầng đã xác thực hoạt động trên API."""
+    """Chuỗi mô hình mạnh & ổn định cao (ưu tiên bản đầy đủ & Pro, không tụt xuống bản lite yếu)."""
     if model_mode in ["flash-3.5", "gemini-3.5-flash"]:
         return [
             "gemini-3.5-flash",
+            "gemini-2.5-flash",
             "gemini-3.8-flash",
             "gemini-3-flash-preview",
-            "gemini-2.5-flash",
+            "gemini-2.5-pro",
             "gemini-flash-latest",
-            "gemini-flash-lite-latest",
         ]
     elif model_mode in ["flash-3.8", "gemini-3.8-flash"]:
         return [
             "gemini-3.8-flash",
             "gemini-3.5-flash",
-            "gemini-3-flash-preview",
             "gemini-2.5-flash",
+            "gemini-3-flash-preview",
+            "gemini-2.5-pro",
             "gemini-flash-latest",
-            "gemini-flash-lite-latest",
         ]
     elif model_mode == "pro":
         return [
-            "gemini-3.1-pro-preview",
             "gemini-2.5-pro",
+            "gemini-3.1-pro-preview",
             "gemini-pro-latest",
-            "gemini-3.8-flash",
+            "gemini-3.5-flash",
             "gemini-2.5-flash",
         ]
     else:
         return [
-            "gemini-3.8-flash",
-            "gemini-3.1-flash-lite",
-            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
             "gemini-2.5-flash",
-            "gemini-flash-lite-latest",
+            "gemini-3.8-flash",
+            "gemini-3-flash-preview",
+            "gemini-2.5-pro",
+            "gemini-flash-latest",
         ]
 
 
@@ -607,7 +608,7 @@ def ask_gemini(
         for active_key in key_pool:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={active_key}"
             try:
-                req_timeout = 15
+                req_timeout = (10, 60)
                 res = requests.post(url, json=payload, timeout=req_timeout)
                 if res.status_code == 200:
                     data = res.json()
@@ -743,7 +744,7 @@ def ask_gemini_stream(
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:streamGenerateContent?alt=sse&key={active_key}"
             accumulated_text = ""
             try:
-                res = requests.post(url, json=payload, stream=True, timeout=12)
+                res = requests.post(url, json=payload, stream=True, timeout=(10, 60))
                 if res.status_code == 200:
                     for line in res.iter_lines():
                         if line:

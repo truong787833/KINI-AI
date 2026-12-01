@@ -1008,3 +1008,24 @@
   - **Xoay vòng Multi-Key Pool + Dự phòng Ollama**: Hỗ trợ nhiều API Key dự phòng (`gemini_api_keys_pool`) và fallback Ollama cục bộ.
   - **KINI LinkGuard Pro (`/fb-checker` & `H:\FB_Link_Checker`)**: Công cụ thẩm định đa nền tảng (Facebook, YouTube, TikTok, Báo chí, Web...) theo từ khóa/ngày/công khai & xuất Excel `.xlsx`.
   - **Sẵn sàng Deploy Render 24/7**: Bổ sung `/api/ping`, `render.yaml`, `beautifulsoup4` vào `requirements.txt`, và `HUONG_DAN_DEPLOY_RENDER.md`.
+
+- **2026-12-01 (Khắc phục lỗi `python.exe - Application Error 0xc0000142` khi tắt máy Windows)**:
+  - **Nguyên nhân**: `tools/service_24_7.py` chỉ bắt `SIGINT`/`SIGTERM` (không nhận sự kiện shutdown của Windows trên `pythonw.exe`), nên khi Windows tắt tiến trình con lúc Shut down, vòng lặp 3 giây tự động spawn lại `python.exe run.py` giữa lúc hệ thống đang đóng session gây lỗi `0xc0000142` (`3221225794`). Ngoài ra trước đó có 2 bản `service_24_7.py` chạy trùng cổng 8000.
+  - **Xử lý**: Cập nhật `tools/service_24_7.py` bổ sung `acquire_single_instance_lock()` (Mutex chống chạy trùng), `register_windows_shutdown_handlers()` (`SetConsoleCtrlHandler` + cửa sổ ẩn bắt `WM_QUERYENDSESSION`/`WM_ENDSESSION`), nhận diện mã thoát tắt hệ thống (`3221225794`, `1073807364`) và ngắt vòng lặp an toàn không spawn lại tiến trình con lúc tắt máy.
+
+---
+
+### Mốc Nâng Cấp (2026-12-01): Tích Hợp Google Antigravity SDK (`backend/agy_agent.py`) & 10 Custom Tools
+- **Mục tiêu:** Nâng cấp chế độ AI Agent tự hành (`AgentBehavior.AUTONOMOUS`) dùng `google-antigravity` (`>=0.1.24`), kết nối trực tiếp với API Key sẵn có của KINI AI Studio và giữ nguyên 100% giao diện & tính năng cũ.
+- **Các file đã cập nhật/tạo mới:**
+  - `requirements.txt`: Bổ sung `google-antigravity>=0.1.24`.
+  - `backend/agy_agent.py`: Tạo module Agent tự hành độc lập với vòng xoay 3 model (`gemini-3.5-flash` → `gemini-2.5-flash` → `gemini-3.8-flash`) và 10 Custom Tools: `kini_read_document`, `kini_write_file`, `kini_list_files`, `kini_export_word`, `kini_export_excel`, `kini_search_rag`, `kini_web_search`, `kini_check_facebook_link`, `kini_generate_image`, `kini_text_to_speech`.
+  - `backend/agent_engine.py`: Nối `run_agent_task()` qua `agy_agent.run_agy_agent_task()` với cơ chế fallback tự động về luồng cũ nếu SDK gặp lỗi hoặc không khả dụng.
+- **Kiểm thử:** Đã test thành công luồng đa bước (`kini_search_rag` → `kini_export_word`) trên API Key của `master` (`ENGINE: google-antigravity-sdk`, `MODEL: gemini-3.5-flash`).
+
+---
+
+### Mốc Nâng Cấp (2026-12-01): Tích Hợp Giao Diện Nền Động & Kính Mờ (`Gemini-chan Live`, `Furina Live`, `WLOP Cosmic`)
+- **Tài nguyên mới:** Chép từ `antigravity-custom-theme-mod/themes/assets` sang `static/themes/` (`wallpapergeminichan.mp4`, `furina-bg.mp4`, `wlop_cosmic_2k.webp`, poster & SVG).
+- **Tách lớp CSS an toàn (`static/themes_glass.css`):** Chỉ kích hoạt qua `body[data-kini-theme="..."]` và `data-kini-glass`, giữ nguyên 100% giao diện mặc định `KINI Dark` khi không bật.
+- **Giao diện & Điều khiển (`static/index.html`, `static/app.js`):** Thêm lớp nền `#kini-live-backdrop`, nút đổi nhanh `🎨` trên thanh trên cùng và mục chọn **Giao Diện Nền Động & Kính Mờ** trong `⚙ Cài Đặt`, lưu bền vững trong `localStorage` (`kini_ui_theme`, `kini_ui_glass`).

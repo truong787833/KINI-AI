@@ -294,8 +294,19 @@ Xưng hô: 'Tôi' - 'Bạn', phong cách chuyên nghiệp, khách quan và hữu
 
 def run_agent_task(task_prompt: str, api_key: str = "", max_turns: int = 6, client_id: str = "master") -> Dict[str, Any]:
     """
-    Vòng lặp Agentic Runner: Tự suy nghĩ, gọi công cụ, kiểm tra kết quả và tự sửa lỗi (Self-Healing) cho đến khi xong bài toán
+    Vòng lặp Agentic Runner: Tự suy nghĩ, gọi công cụ, kiểm tra kết quả và tự sửa lỗi (Self-Healing) cho đến khi xong bài toán.
+    Ưu tiên dùng Google Antigravity SDK (agy_agent) với đầy đủ Custom Tools; tự động fallback về luồng cũ nếu SDK không khả dụng.
     """
+    try:
+        from . import agy_agent
+        if agy_agent.is_agy_available():
+            agy_res = agy_agent.run_agy_agent_task(task_prompt, api_key=api_key, client_id=client_id)
+            if agy_res.get("success"):
+                return agy_res
+            logger.warning(f"AGY SDK fallback sang luồng agent_engine cũ: {agy_res.get('error')}")
+    except Exception as agy_err:
+        logger.warning(f"Lỗi khởi chạy agy_agent, fallback về luồng cũ: {agy_err}")
+
     from . import gemini_client
     
     actions_taken = []
