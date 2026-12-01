@@ -195,3 +195,85 @@ body[data-kini-theme][data-kini-glass="off"] .message-row.assistant .message-bub
     -webkit-backdrop-filter: none !important;
     background: rgba(14, 14, 24, 0.90) !important;
 }
+
+
+/* ============================================================
+   TINH CHỈNH SIDEBAR CHUẨN KÍNH MỜ SANG TRỌNG & CÂN ĐỐI
+   ============================================================ */
+body[data-kini-theme] .sidebar {
+    background: rgba(11, 9, 22, 0.64) !important;
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    border-right: 1px solid var(--kini-t-border) !important;
+    box-shadow: 6px 0 28px rgba(0, 0, 0, 0.42);
+}
+
+body[data-kini-theme] .sidebar-header {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--kini-t-border);
+}
+
+body[data-kini-theme] .brand-badge {
+    background: linear-gradient(135deg, var(--kini-t-primary), var(--kini-t-secondary)) !important;
+    color: #fff !important;
+    border: none !important;
+    box-shadow: 0 2px 10px var(--kini-t-glow);
+}
+
+body[data-kini-theme] .sidebar-actions {
+    padding: 12px 14px 8px;
+}
+
+body[data-kini-theme] .btn-new-chat {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03)) !important;
+    border: 1px solid var(--kini-t-border) !important;
+    border-radius: 12px !important;
+    padding: 10px 14px;
+    font-weight: 600;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+body[data-kini-theme] .btn-new-chat:hover {
+    border-color: var(--kini-t-primary) !important;
+    box-shadow: 0 4px 18px var(--kini-t-glow) !important;
+}
+
+body[data-kini-theme] .conv-item.active,
+body[data-kini-theme] .conv-item:hover {
+    background: rgba(255, 255, 255, 0.07) !important;
+    border-color: var(--kini-t-border) !important;
+}
+
+body[data-kini-theme] .conv-item.active {
+    box-shadow: inset 3px 0 0 var(--kini-t-primary), 0 2px 12px var(--kini-t-glow) !important;
+    color: #f8fafc !important;
+}
+
+body[data-kini-theme] .sidebar-footer {
+    padding: 10px 10px 12px !important;
+    border-top: 1px solid var(--kini-t-border) !important;
+    background: rgba(8, 6, 16, 0.28);
+    gap: 2px !important;
+    flex-shrink: 0;
+}
+
+body[data-kini-theme] .sidebar-menu-btn {
+    padding: 8px 12px !important;
+    border-radius: 10px !important;
+    color: #e2e8f0 !important;
+    font-size: 0.86rem !important;
+    font-weight: 500;
+    border: 1px solid transparent;
+}
+
+body[data-kini-theme] .sidebar-menu-btn:hover {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-color: var(--kini-t-border) !important;
+    color: #ffffff !important;
+}
+
+body[data-kini-theme] .badge-count {
+    background: linear-gradient(135deg, var(--kini-t-primary), var(--kini-t-secondary)) !important;
+    color: #fff !important;
+    box-shadow: 0 2px 8px var(--kini-t-glow);
+}
