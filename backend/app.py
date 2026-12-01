@@ -60,7 +60,10 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 def get_index():
     index_file = os.path.join(STATIC_DIR, "index.html")
     if os.path.exists(index_file):
-        return FileResponse(index_file)
+        return FileResponse(
+            index_file,
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache"},
+        )
     return {"message": "KINI AI Server is running."}
 
 # ============================================================
