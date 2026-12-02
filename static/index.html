@@ -184,55 +184,22 @@
                             </div>
 
                             <div class="g-identity-status-box" id="g-identity-status-box">
-                                <div class="g-status-text">Thiết bị đang nhận diện: <strong id="g-status-call-name">Bạn</strong></div>
-                                <div class="g-status-sub" id="g-status-sub-text">Thiết lập xưng hô và cá nhân hóa theo ý muốn của bạn.</div>
+                                <div class="g-status-text">Xưng hô hiện tại: <strong id="g-status-call-name">Bạn</strong></div>
+                                <div class="g-status-sub" id="g-status-sub-text">KINI AI lưu toàn bộ dữ liệu và phong cách riêng theo tài khoản này.</div>
                             </div>
 
-                            <!-- Thanh Thao Tác Nhanh: Đăng Nhập & Đăng Xuất Nổi Bật -->
-                            <div class="g-flyout-quick-bar" style="display: flex; gap: 8px; margin: 10px 0 12px;">
-                                <button class="btn btn-outline" id="btn-quick-open-login" style="flex: 1; padding: 7px 10px; font-size: 0.8rem; border-color: #38bdf8; color: #38bdf8; display: inline-flex; align-items: center; justify-content: center; gap: 4px;">
-                                    <span>＋</span> Đăng Nhập Khác
+                            <div class="g-profile-actions" style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px;">
+                                <button class="g-btn-action" id="btn-flyout-open-ai-style" style="border-color: rgba(56, 189, 248, 0.45); color: #38bdf8;">
+                                    <span>🎓</span> Dạy Phong Cách AI &amp; Cài Đặt Riêng
                                 </button>
-                                <button class="btn btn-outline" id="btn-quick-logout" style="flex: 1; padding: 7px 10px; font-size: 0.8rem; border-color: rgba(239, 68, 68, 0.5); color: #f87171; display: inline-flex; align-items: center; justify-content: center; gap: 4px;">
-                                    <span>🚪</span> Đăng Xuất
-                                </button>
-                            </div>
-
-                            <div class="g-accounts-list">
-                                <div class="g-account-item active" id="g-acc-item-current">
-                                    <div class="g-acc-avatar">👤</div>
-                                    <div class="g-acc-details">
-                                        <div class="g-acc-name" id="g-acc-current-name">Tài khoản hiện tại</div>
-                                        <div class="g-acc-email" id="g-acc-current-email">Chưa liên kết email</div>
-                                    </div>
-                                    <span class="g-acc-badge">Đang dùng</span>
+                                <div style="display: flex; gap: 8px;">
+                                    <button class="btn btn-outline" id="btn-quick-open-login" style="flex: 1; padding: 8px 10px; font-size: 0.8rem; border-color: #38bdf8; color: #38bdf8; display: inline-flex; align-items: center; justify-content: center; gap: 4px;">
+                                        <span>🔄</span> Đổi Tài Khoản
+                                    </button>
+                                    <button class="btn btn-outline" id="btn-quick-logout" style="flex: 1; padding: 8px 10px; font-size: 0.8rem; border-color: rgba(239, 68, 68, 0.5); color: #f87171; display: inline-flex; align-items: center; justify-content: center; gap: 4px;">
+                                        <span>🚪</span> Đăng Xuất
+                                    </button>
                                 </div>
-
-                                <div class="g-account-item" id="g-acc-item-guest" onclick="selectDeviceProfile('guest')">
-                                    <div class="g-acc-avatar guest">👤</div>
-                                    <div class="g-acc-details">
-                                        <div class="g-acc-name">Chế độ Khách (Người khác dùng)</div>
-                                        <div class="g-acc-email">Tùy chỉnh tên gọi riêng & xưng hô lịch sự</div>
-                                    </div>
-                                    <span class="g-acc-badge guest">Khách</span>
-                                </div>
-
-                                <div class="g-account-item g-btn-add-account" id="btn-open-login-from-flyout" style="cursor: pointer; border-style: dashed;">
-                                    <div class="g-acc-avatar" style="background: rgba(56, 189, 248, 0.2); color: #38bdf8;">＋</div>
-                                    <div class="g-acc-details">
-                                        <div class="g-acc-name" style="color: #38bdf8;">Đăng Nhập Tài Khoản Khác</div>
-                                        <div class="g-acc-email">Sử dụng tài khoản Gmail hoặc hồ sơ riêng</div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="g-profile-actions">
-                                <button class="g-btn-action" id="btn-custom-identity-settings">
-                                    <span>⚙️</span> Cài đặt cách xưng hô cho thiết bị này
-                                </button>
-                                <button class="g-btn-action btn-danger-hover" id="btn-action-logout" style="color: #f87171; border-color: rgba(239, 68, 68, 0.3);">
-                                    <span>🚪</span> Đăng Xuất Khỏi Thiết Bị
-                                </button>
                             </div>
                         </div>
                     </div>
@@ -1517,6 +1484,6 @@
         </div>
     </div>
 
-    <script src="/static/app.js?v=20261202_1240"></script>
+    <script src="/static/app.js?v=20261202_1326"></script>
 </body>
 </html>

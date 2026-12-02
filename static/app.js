@@ -4673,6 +4673,16 @@ async function initDeviceIdentity() {
     if (btnOpenLoginFromFlyout) btnOpenLoginFromFlyout.addEventListener("click", handleOpenLoginAction);
     if (btnQuickOpenLogin) btnQuickOpenLogin.addEventListener("click", handleOpenLoginAction);
 
+    const btnFlyoutOpenAiStyle = document.getElementById("btn-flyout-open-ai-style");
+    if (btnFlyoutOpenAiStyle) {
+        btnFlyoutOpenAiStyle.addEventListener("click", (e) => {
+            if (e) e.stopPropagation();
+            if (flyout) flyout.style.display = "none";
+            openModal("modal-settings");
+            setTimeout(() => document.getElementById("setting-ai-teaching-style")?.focus(), 120);
+        });
+    }
+
     // Đăng nhập nhanh 1-chạm Chủ Nhân
     if (btnLoginQuickOwner) {
         btnLoginQuickOwner.addEventListener("click", async () => {
