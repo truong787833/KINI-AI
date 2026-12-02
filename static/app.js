@@ -4982,6 +4982,16 @@ function renderDeviceIdentityUI(data) {
     const hPro = document.getElementById("user-header-pro");
     const btnProfile = document.getElementById("btn-user-profile");
 
+    const modalAuthGate = document.getElementById("modal-auth-login");
+    if (modalAuthGate) {
+        if (!isLoggedIn) {
+            modalAuthGate.classList.add("auth-gate-locked");
+            modalAuthGate.style.display = "flex";
+        } else {
+            modalAuthGate.classList.remove("auth-gate-locked");
+        }
+    }
+
     if (btnProfile) {
         if (!isLoggedIn) {
             btnProfile.classList.add("pill-logged-out");

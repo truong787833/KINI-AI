@@ -6257,3 +6257,67 @@ body.is-resizing .antigravity-studio-pane {
     min-width: 0 !important;
     flex: 1 1 0% !important;
 }
+
+
+/* ============================================================
+   MOBILE & ANDROID WEBVIEW 60FPS PERFORMANCE + AUTH GATE
+   ============================================================ */
+#modal-auth-login.auth-gate-locked {
+    background: rgba(9, 11, 18, 0.96) !important;
+    z-index: 99990 !important;
+}
+#modal-auth-login.auth-gate-locked .modal-close {
+    display: none !important;
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+    /* Tắt backdrop-filter trên Mobile/APK WebView để cuộn 60fps & mở bàn phím không bị khựng GPU */
+    .top-nav,
+    .sidebar,
+    .modal,
+    .modal-dialog,
+    .prompt-container,
+    .prompt-input-box,
+    .google-profile-flyout,
+    .kini-toast,
+    .art-studio-dialog,
+    .voice-live-dialog,
+    .drag-drop-overlay,
+    body[data-kini-glass="1"] .sidebar,
+    body[data-kini-glass="1"] .top-nav,
+    body[data-kini-glass="1"] .prompt-input-box,
+    body[data-kini-glass="1"] .modal-dialog,
+    body[data-kini-glass="1"] .google-profile-flyout {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    .modal-dialog,
+    .google-profile-flyout,
+    .sidebar {
+        background: #131722 !important;
+    }
+
+    .prompt-input-box {
+        background: #171b28 !important;
+    }
+
+    /* Tránh reflow toàn trang khi chuyển tab/modal hoặc bật bàn phím */
+    * {
+        transition-property: opacity, transform, background-color, border-color !important;
+    }
+
+    .chat-viewport,
+    .modal-body,
+    .sidebar-scroll,
+    .hero-section {
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-y: contain;
+        scroll-behavior: auto !important;
+    }
+
+    .message,
+    .modal-dialog {
+        contain: layout style;
+    }
+}
