@@ -39,6 +39,17 @@ from . import execution_engine
 from . import self_checker
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ENV_PATH = os.path.join(BASE_DIR, ".env")
+if os.path.exists(_ENV_PATH):
+    try:
+        with open(_ENV_PATH, "r", encoding="utf-8") as _ef:
+            for _line in _ef:
+                _line = _line.strip()
+                if _line and not _line.startswith("#") and "=" in _line:
+                    _ek, _ev = _line.split("=", 1)
+                    os.environ.setdefault(_ek.strip(), _ev.strip().strip('"').strip("'"))
+    except Exception:
+        pass
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 IMAGES_DIR = os.path.join(BASE_DIR, "generated_images")
 AUDIO_DIR = os.path.join(BASE_DIR, "generated_audio")
@@ -2201,6 +2212,24 @@ def _build_account_payload(cid: str) -> dict:
         "is_pro": is_logged_in,
         "has_configured": has_configured
     }
+
+@app.get("/privacy")
+def privacy_policy():
+    return HTMLResponse(
+        "<!doctype html><html lang='vi'><head><meta charset='utf-8'><title>Chính sách bảo mật - KINI AI</title>"
+        "<style>body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;background:#0d1017;color:#e2e8f0;line-height:1.6}</style></head>"
+        "<body><h1>Chính sách bảo mật KINI AI</h1><p>KINI AI sử dụng Google Sign-In (OAuth 2.0) chỉ để xác thực địa chỉ email, tên hiển thị và ảnh đại diện nhằm lưu trữ không gian trò chuyện, bộ nhớ và phong cách AI riêng biệt cho từng tài khoản.</p>"
+        "<p>Mỗi tài khoản hoàn toàn độc lập và riêng tư. Dữ liệu không được chia sẻ cho bên thứ ba.</p></body></html>"
+    )
+
+@app.get("/terms")
+def terms_of_service():
+    return HTMLResponse(
+        "<!doctype html><html lang='vi'><head><meta charset='utf-8'><title>Điều khoản dịch vụ - KINI AI</title>"
+        "<style>body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;background:#0d1017;color:#e2e8f0;line-height:1.6}</style></head>"
+        "<body><h1>Điều khoản dịch vụ KINI AI</h1><p>Người dùng đăng nhập bằng tài khoản Google để sử dụng trợ lý AI cá nhân KINI AI trên Web, Desktop và Android.</p>"
+        "<p>Người dùng tự chịu trách nhiệm đối với nội dung, tài liệu và API Key cá nhân do mình cung cấp trong không gian làm việc riêng.</p></body></html>"
+    )
 
 @app.get("/api/auth/google/status")
 def google_oauth_status():
