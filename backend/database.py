@@ -1,12 +1,140 @@
 import sqlite3
 import os
 import json
+import re
 from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
 
 DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kini_ai.db")
 
+
+def get_database_url() -> str:
+    return os.environ.get("DATABASE_URL", "").strip()
+
+
+def is_postgres() -> bool:
+    url = get_database_url().lower()
+    return url.startswith("postgres://") or url.startswith("postgresql://")
+
+
+class _PgRow(dict):
+    """Hỗ trợ truy cập cả row['col'] lẫn row[0] và dict(row) giống sqlite3.Row."""
+    def __init__(self, cols: List[str], vals: tuple):
+        super().__init__(zip(cols, vals))
+        self._vals = vals
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._vals[key]
+        return super().__getitem__(key)
+
+
+class _PgCursor:
+    _SERIAL_TABLES = {"messages", "gallery", "memories", "api_usage", "rag_documents", "rag_chunks"}
+
+    def __init__(self, raw_cur):
+        self._cur = raw_cur
+        self.lastrowid = None
+
+    @staticmethod
+    def _translate_sql(sql: str) -> tuple[str, bool]:
+        s = sql.strip()
+        if s.upper().startswith("PRAGMA"):
+            return "", False
+
+        s = re.sub(r"INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT", "SERIAL PRIMARY KEY", s, flags=re.IGNORECASE)
+
+        if re.search(r"INSERT\s+OR\s+IGNORE\s+INTO\s+conversations", s, flags=re.IGNORECASE):
+            s = re.sub(r"INSERT\s+OR\s+IGNORE\s+INTO", "INSERT INTO", s, flags=re.IGNORECASE)
+            s = s.rstrip(";") + " ON CONFLICT (id) DO NOTHING"
+        elif re.search(r"INSERT\s+OR\s+REPLACE\s+INTO\s+settings", s, flags=re.IGNORECASE):
+            s = re.sub(r"INSERT\s+OR\s+REPLACE\s+INTO", "INSERT INTO", s, flags=re.IGNORECASE)
+            s = s.rstrip(";") + " ON CONFLICT (key, client_id) DO UPDATE SET value = EXCLUDED.value"
+        elif re.search(r"INSERT\s+OR\s+REPLACE\s+INTO\s+conversations", s, flags=re.IGNORECASE):
+            s = re.sub(r"INSERT\s+OR\s+REPLACE\s+INTO", "INSERT INTO", s, flags=re.IGNORECASE)
+            s = s.rstrip(";") + (
+                " ON CONFLICT (id) DO UPDATE SET "
+                "title = EXCLUDED.title, updated_at = EXCLUDED.updated_at, "
+                "is_pinned = EXCLUDED.is_pinned, category = EXCLUDED.category, client_id = EXCLUDED.client_id"
+            )
+
+        wants_id = False
+        m_ins = re.match(r"^\s*INSERT\s+INTO\s+([a-zA-Z0-9_]+)", s, flags=re.IGNORECASE)
+        if m_ins and m_ins.group(1).lower() in _PgCursor._SERIAL_TABLES and "RETURNING" not in s.upper() and "ON CONFLICT" not in s.upper():
+            s = s.rstrip(";") + " RETURNING id"
+            wants_id = True
+
+        s = s.replace("?", "%s")
+        return s, wants_id
+
+    def execute(self, sql: str, params: Any = None):
+        pg_sql, wants_id = self._translate_sql(sql)
+        if not pg_sql:
+            self.lastrowid = None
+            return self
+        if params is None:
+            self._cur.execute(pg_sql)
+        else:
+            self._cur.execute(pg_sql, tuple(params))
+        if wants_id:
+            row = self._cur.fetchone()
+            self.lastrowid = row[0] if row else None
+        return self
+
+    def executemany(self, sql: str, seq_of_params: Any):
+        pg_sql, _ = self._translate_sql(sql)
+        if not pg_sql:
+            return self
+        # Bỏ RETURNING id cho executemany
+        pg_sql = re.sub(r"\s+RETURNING\s+id\s*$", "", pg_sql, flags=re.IGNORECASE)
+        self._cur.executemany(pg_sql, [tuple(p) for p in seq_of_params])
+        return self
+
+    def fetchone(self):
+        if not self._cur.description:
+            return None
+        row = self._cur.fetchone()
+        if row is None:
+            return None
+        cols = [d.name for d in self._cur.description]
+        return _PgRow(cols, row)
+
+    def fetchall(self):
+        if not self._cur.description:
+            return []
+        rows = self._cur.fetchall()
+        cols = [d.name for d in self._cur.description]
+        return [_PgRow(cols, r) for r in rows]
+
+
+class _PgConnection:
+    def __init__(self, raw_conn):
+        self._conn = raw_conn
+
+    def cursor(self):
+        return _PgCursor(self._conn.cursor())
+
+    def execute(self, sql: str, params: Any = None):
+        cur = self.cursor()
+        cur.execute(sql, params)
+        return cur
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
+
+
 def get_connection():
+    if is_postgres():
+        import psycopg
+        db_url = get_database_url()
+        if db_url.startswith("postgres://"):
+            db_url = "postgresql://" + db_url[len("postgres://"):]
+        raw_conn = psycopg.connect(db_url, prepare_threshold=None)
+        return _PgConnection(raw_conn)
+
     conn = sqlite3.connect(DB_PATH, timeout=60.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode = WAL;")
@@ -24,7 +152,10 @@ def init_db():
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
         created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
+        updated_at TEXT NOT NULL,
+        is_pinned INTEGER DEFAULT 0,
+        category TEXT DEFAULT 'Chung',
+        client_id TEXT DEFAULT 'master'
     )
     """)
 
@@ -51,7 +182,8 @@ def init_db():
         image_path TEXT NOT NULL,
         width INTEGER DEFAULT 1024,
         height INTEGER DEFAULT 1024,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        client_id TEXT DEFAULT 'master'
     )
     """)
 
@@ -73,27 +205,29 @@ def init_db():
         value TEXT DEFAULT '',
         fact TEXT NOT NULL,
         category TEXT DEFAULT 'general',
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        client_id TEXT DEFAULT 'master'
     )
     """)
 
-    cur.execute("PRAGMA table_info(conversations)")
-    existing_conv_cols = [row[1] for row in cur.fetchall()]
-    if "is_pinned" not in existing_conv_cols:
-        cur.execute("ALTER TABLE conversations ADD COLUMN is_pinned INTEGER DEFAULT 0")
-    if "category" not in existing_conv_cols:
-        cur.execute("ALTER TABLE conversations ADD COLUMN category TEXT DEFAULT 'Chung'")
-    if "client_id" not in existing_conv_cols:
-        cur.execute("ALTER TABLE conversations ADD COLUMN client_id TEXT DEFAULT 'master'")
+    if not is_postgres():
+        cur.execute("PRAGMA table_info(conversations)")
+        existing_conv_cols = [row[1] for row in cur.fetchall()]
+        if "is_pinned" not in existing_conv_cols:
+            cur.execute("ALTER TABLE conversations ADD COLUMN is_pinned INTEGER DEFAULT 0")
+        if "category" not in existing_conv_cols:
+            cur.execute("ALTER TABLE conversations ADD COLUMN category TEXT DEFAULT 'Chung'")
+        if "client_id" not in existing_conv_cols:
+            cur.execute("ALTER TABLE conversations ADD COLUMN client_id TEXT DEFAULT 'master'")
 
-    cur.execute("PRAGMA table_info(memories)")
-    existing_mem_cols = [row[1] for row in cur.fetchall()]
-    if "key" not in existing_mem_cols:
-        cur.execute("ALTER TABLE memories ADD COLUMN key TEXT DEFAULT ''")
-    if "value" not in existing_mem_cols:
-        cur.execute("ALTER TABLE memories ADD COLUMN value TEXT DEFAULT ''")
-    if "client_id" not in existing_mem_cols:
-        cur.execute("ALTER TABLE memories ADD COLUMN client_id TEXT DEFAULT 'master'")
+        cur.execute("PRAGMA table_info(memories)")
+        existing_mem_cols = [row[1] for row in cur.fetchall()]
+        if "key" not in existing_mem_cols:
+            cur.execute("ALTER TABLE memories ADD COLUMN key TEXT DEFAULT ''")
+        if "value" not in existing_mem_cols:
+            cur.execute("ALTER TABLE memories ADD COLUMN value TEXT DEFAULT ''")
+        if "client_id" not in existing_mem_cols:
+            cur.execute("ALTER TABLE memories ADD COLUMN client_id TEXT DEFAULT 'master'")
 
     # Bảng giám sát Quota & Token chi tiết theo thời gian thực (Chuẩn Antigravity)
     cur.execute("""
@@ -109,15 +243,16 @@ def init_db():
     )
     """)
 
-    cur.execute("PRAGMA table_info(gallery)")
-    existing_gal_cols = [row[1] for row in cur.fetchall()]
-    if "client_id" not in existing_gal_cols:
-        cur.execute("ALTER TABLE gallery ADD COLUMN client_id TEXT DEFAULT 'master'")
+    if not is_postgres():
+        cur.execute("PRAGMA table_info(gallery)")
+        existing_gal_cols = [row[1] for row in cur.fetchall()]
+        if "client_id" not in existing_gal_cols:
+            cur.execute("ALTER TABLE gallery ADD COLUMN client_id TEXT DEFAULT 'master'")
 
-    cur.execute("PRAGMA table_info(api_usage)")
-    existing_usage_cols = [row[1] for row in cur.fetchall()]
-    if "client_id" not in existing_usage_cols:
-        cur.execute("ALTER TABLE api_usage ADD COLUMN client_id TEXT DEFAULT 'master'")
+        cur.execute("PRAGMA table_info(api_usage)")
+        existing_usage_cols = [row[1] for row in cur.fetchall()]
+        if "client_id" not in existing_usage_cols:
+            cur.execute("ALTER TABLE api_usage ADD COLUMN client_id TEXT DEFAULT 'master'")
 
     # Tự động đồng bộ các đoạn chat cũ từ tin nhắn nếu chưa có trong bảng conversations
     cur.execute("""
