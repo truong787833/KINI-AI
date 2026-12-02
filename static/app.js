@@ -1897,20 +1897,18 @@ async function loadSettings() {
     try {
         const res = await fetch("/api/settings");
         const data = await res.json();
-        if (data.gemini_api_key) {
-            document.getElementById("setting-gemini-key").value = data.gemini_api_key;
-        }
+        const keyEl = document.getElementById("setting-gemini-key");
+        if (keyEl) keyEl.value = data.gemini_api_key || "";
         const poolEl = document.getElementById("setting-gemini-keys-pool");
-        if (poolEl && data.gemini_api_keys_pool !== undefined) {
+        if (poolEl) {
             poolEl.value = data.gemini_api_keys_pool || "";
         }
         const olEnEl = document.getElementById("setting-ollama-enabled");
         if (olEnEl) olEnEl.checked = (data.ollama_enabled === "1");
         const olModEl = document.getElementById("setting-ollama-model");
-        if (olModEl && data.ollama_model) olModEl.value = data.ollama_model;
-        if (data.custom_persona) {
-            document.getElementById("setting-persona").value = data.custom_persona;
-        }
+        if (olModEl) olModEl.value = data.ollama_model || "kini-ai";
+        const personaEl = document.getElementById("setting-persona");
+        if (personaEl) personaEl.value = data.custom_persona || "";
         const ucEl = document.getElementById("setting-user-call");
         if (ucEl) ucEl.value = data.user_call_name || "Bạn";
         const acEl = document.getElementById("setting-ai-call");
@@ -4640,12 +4638,20 @@ async function initDeviceIdentity() {
     // Đăng xuất khỏi thiết bị
     const handleLogoutAction = async (e) => {
         if (e) e.stopPropagation();
-        if (await kiniConfirm("Đăng xuất tài khoản", "Anh có chắc muốn đăng xuất tài khoản khỏi thiết bị này không?", "Đăng xuất")) {
+        if (await kiniConfirm("Đăng xuất tài khoản", "Bạn có chắc muốn đăng xuất tài khoản khỏi thiết bị này không?", "Đăng xuất")) {
             try {
                 const res = await fetch("/api/auth/logout", { method: "POST" });
                 if (res.ok) {
                     const data = await res.json();
-                    try { localStorage.removeItem("kini_user_profile_" + kiniClientId); } catch (_) {}
+                    try {
+                        localStorage.removeItem("kini_user_profile_" + kiniClientId);
+                        localStorage.removeItem("kini_last_conv_id");
+                    } catch (_) {}
+                    currentConvId = "default";
+                    const chatBox = document.getElementById("chat-messages");
+                    if (chatBox) chatBox.innerHTML = "";
+                    const heroSec = document.getElementById("hero-section");
+                    if (heroSec) heroSec.style.display = "";
                     currentDeviceIdentity = data;
                     renderDeviceIdentityUI(data);
                     if (flyout) flyout.style.display = "none";
@@ -4713,9 +4719,18 @@ async function initDeviceIdentity() {
     }
 
     const applyAuthenticatedAccount = async (data) => {
-        if (data.client_id && data.client_id !== kiniClientId) {
+        const switchedAccount = Boolean(data.client_id && data.client_id !== kiniClientId);
+        if (switchedAccount) {
             kiniClientId = data.client_id;
-            try { localStorage.setItem("kini_client_id", kiniClientId); } catch (_) {}
+            currentConvId = "default";
+            try {
+                localStorage.setItem("kini_client_id", kiniClientId);
+                localStorage.removeItem("kini_last_conv_id");
+            } catch (_) {}
+            const chatBox = document.getElementById("chat-messages");
+            if (chatBox) chatBox.innerHTML = "";
+            const heroSec = document.getElementById("hero-section");
+            if (heroSec) heroSec.style.display = "";
         }
         currentDeviceIdentity = data;
         try {
