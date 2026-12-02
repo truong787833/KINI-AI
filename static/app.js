@@ -1911,15 +1911,19 @@ async function loadSettings() {
         if (data.custom_persona) {
             document.getElementById("setting-persona").value = data.custom_persona;
         }
+        const ucEl = document.getElementById("setting-user-call");
+        if (ucEl) ucEl.value = data.user_call_name || "Bạn";
+        const acEl = document.getElementById("setting-ai-call");
+        if (acEl) acEl.value = data.ai_call_name || "Tôi";
+        const tsEl = document.getElementById("setting-ai-teaching-style");
+        if (tsEl) tsEl.value = data.ai_teaching_style || "";
+        const wsEl = document.getElementById("setting-ai-work-style");
+        if (wsEl) wsEl.value = data.ai_work_style || "";
+
         if (data.agent_mode) {
             updateAgentModeUI(data.agent_mode);
         } else {
             updateAgentModeUI(currentAgentMode);
-        }
-
-        const userPill = document.querySelector("#btn-user-profile .user-name");
-        if (userPill) {
-            userPill.textContent = data.is_master ? "Hải Trường" : "Người dùng";
         }
 
         // Tự động nhắc người dùng mới nhập API Key miễn phí trong lần đầu chạy
@@ -1940,6 +1944,10 @@ function initSettings() {
         const ollamaEnabled = document.getElementById("setting-ollama-enabled")?.checked ? "1" : "0";
         const ollamaModel = document.getElementById("setting-ollama-model")?.value.trim() || "kini-ai";
         const persona = document.getElementById("setting-persona").value.trim();
+        const userCall = document.getElementById("setting-user-call")?.value.trim() || "Bạn";
+        const aiCall = document.getElementById("setting-ai-call")?.value.trim() || "Tôi";
+        const teachingStyle = document.getElementById("setting-ai-teaching-style")?.value.trim() || "";
+        const workStyle = document.getElementById("setting-ai-work-style")?.value.trim() || "";
         const agentModeVal = document.getElementById("setting-agent-mode")?.value || currentAgentMode;
         try {
             await fetch("/api/settings", {
@@ -1951,12 +1959,24 @@ function initSettings() {
                     ollama_enabled: ollamaEnabled,
                     ollama_model: ollamaModel,
                     custom_persona: persona,
+                    user_call_name: userCall,
+                    ai_call_name: aiCall,
+                    ai_teaching_style: teachingStyle,
+                    ai_work_style: workStyle,
                     agent_mode: agentModeVal
                 })
             });
+            if (currentDeviceIdentity && currentDeviceIdentity.is_logged_in) {
+                currentDeviceIdentity.user_call_name = userCall;
+                currentDeviceIdentity.ai_call_name = aiCall;
+                currentDeviceIdentity.ai_teaching_style = teachingStyle;
+                currentDeviceIdentity.ai_work_style = workStyle;
+                try { localStorage.setItem("kini_user_profile_" + kiniClientId, JSON.stringify(currentDeviceIdentity)); } catch (_) {}
+                renderDeviceIdentityUI(currentDeviceIdentity);
+            }
             updateAgentModeUI(agentModeVal);
             if (typeof syncClientVaultToBrowser === "function") syncClientVaultToBrowser();
-            showToast("✅ Đã lưu cài đặt KINI AI thành công!");
+            showToast("✅ Đã lưu cài đặt & phong cách AI riêng thành công!");
             closeModal("modal-settings");
         } catch (e) {
             showToast("Lỗi lưu cài đặt: " + e.message);
@@ -4682,6 +4702,79 @@ async function initDeviceIdentity() {
         });
     }
 
+    const applyAuthenticatedAccount = async (data) => {
+        if (data.client_id && data.client_id !== kiniClientId) {
+            kiniClientId = data.client_id;
+            try { localStorage.setItem("kini_client_id", kiniClientId); } catch (_) {}
+        }
+        currentDeviceIdentity = data;
+        try {
+            localStorage.setItem("kini_user_profile_" + kiniClientId, JSON.stringify(data));
+            localStorage.setItem("kini_onboarded_" + kiniClientId, "1");
+        } catch (_) {}
+        renderDeviceIdentityUI(data);
+        if (typeof syncClientVaultToBrowser === "function") syncClientVaultToBrowser();
+        if (typeof loadSettings === "function") await loadSettings();
+        if (typeof loadConversations === "function") await loadConversations();
+        if (typeof loadMemories === "function") await loadMemories();
+        const modalAuth = document.getElementById("modal-auth-login");
+        if (modalAuth) modalAuth.style.display = "none";
+    };
+
+    // Đăng nhập bằng tài khoản Google thật (OAuth 2.0)
+    const btnGoogleOAuth = document.getElementById("btn-google-oauth-login");
+    if (btnGoogleOAuth) {
+        btnGoogleOAuth.addEventListener("click", async () => {
+            try {
+                const stRes = await fetch("/api/auth/google/status");
+                const stData = await stRes.json();
+                if (!stData.configured) {
+                    showToast("ℹ️ Máy chủ chưa gắn Google OAuth Client ID. Bạn có thể nhập Gmail ngay bên dưới để vào luôn!", "info");
+                    document.getElementById("input-login-email")?.focus();
+                    return;
+                }
+                const oauthState = "st_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+                const loginUrl = `/api/auth/google/login?platform=web&state=${encodeURIComponent(oauthState)}`;
+
+                // Nếu chạy trong WebView mobile hoặc bị chặn popup -> chuyển hướng trực tiếp
+                const isWebView = /wv|Android|iPhone|iPad/i.test(navigator.userAgent);
+                if (isWebView) {
+                    window.location.href = loginUrl;
+                    return;
+                }
+                const popup = window.open(loginUrl, "kini_google_oauth", "width=520,height=640");
+                if (!popup) {
+                    window.location.href = loginUrl;
+                    return;
+                }
+                const onMsg = async (ev) => {
+                    if (ev.data && ev.data.type === "kini_google_auth" && ev.data.profile) {
+                        window.removeEventListener("message", onMsg);
+                        clearInterval(pollTimer);
+                        await applyAuthenticatedAccount(ev.data.profile);
+                        showToast(`✅ Đã đăng nhập Google: ${ev.data.profile.user_email}`);
+                    }
+                };
+                window.addEventListener("message", onMsg);
+                const pollTimer = setInterval(async () => {
+                    try {
+                        const pRes = await fetch(`/api/auth/google/poll?state=${encodeURIComponent(oauthState)}`);
+                        const pData = await pRes.json();
+                        if (pData.status === "done" && pData.profile) {
+                            clearInterval(pollTimer);
+                            window.removeEventListener("message", onMsg);
+                            await applyAuthenticatedAccount(pData.profile);
+                            showToast(`✅ Đã đăng nhập Google: ${pData.profile.user_email}`);
+                        }
+                    } catch (_) {}
+                }, 1500);
+                setTimeout(() => { clearInterval(pollTimer); window.removeEventListener("message", onMsg); }, 180000);
+            } catch (err) {
+                showToast("Lỗi kết nối Google OAuth: " + err.message, "error");
+            }
+        });
+    }
+
     // Form Đăng nhập Gmail / Tài khoản riêng (chỉ cần nhập Gmail là vào ngay)
     if (btnSubmitLogin) {
         btnSubmitLogin.addEventListener("click", async () => {
@@ -4695,18 +4788,15 @@ async function initDeviceIdentity() {
                 const rawPrefix = email.split("@")[0].replace(/[._-]+/g, " ").trim();
                 name = rawPrefix ? rawPrefix.charAt(0).toUpperCase() + rawPrefix.slice(1) : "Thành viên";
             }
-            const callName = document.getElementById("input-login-call")?.value.trim() || name;
-            const aiCall = document.getElementById("select-login-ai-call")?.value || "Em";
+            const callName = document.getElementById("input-login-call")?.value.trim() || "";
+            const aiCall = document.getElementById("select-login-ai-call")?.value || "";
             const apiKey = document.getElementById("input-login-apikey")?.value.trim() || "";
-
-            const isOwner = email.toLowerCase().includes("haitruong") || callName.toLowerCase().includes("trường");
 
             try {
                 const res = await fetch("/api/auth/login", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                        is_owner: isOwner,
                         user_name: name,
                         user_email: email,
                         user_call_name: callName,
@@ -4716,17 +4806,7 @@ async function initDeviceIdentity() {
                 });
                 if (res.ok) {
                     const data = await res.json();
-                    currentDeviceIdentity = data;
-                    try {
-                        localStorage.setItem("kini_user_profile_" + kiniClientId, JSON.stringify(data));
-                        localStorage.setItem("kini_onboarded_" + kiniClientId, "1");
-                    } catch (_) {}
-                    renderDeviceIdentityUI(data);
-                    if (typeof syncClientVaultToBrowser === "function") {
-                        syncClientVaultToBrowser();
-                    }
-                    const modalAuth = document.getElementById("modal-auth-login");
-                    if (modalAuth) modalAuth.style.display = "none";
+                    await applyAuthenticatedAccount(data);
                     showToast(`✅ Đã lưu & đăng nhập thành công! Chào ${data.user_call_name || name}.`);
                 }
             } catch (err) {
@@ -4912,19 +4992,23 @@ function renderDeviceIdentityUI(data) {
         }
     }
 
-    if (hName) hName.textContent = !isLoggedIn ? "Đăng Nhập" : (data.is_owner ? (data.user_name || "Anh Trường") : (data.user_name || "Khách"));
-    if (hAvatar) hAvatar.textContent = !isLoggedIn ? "👤" : (data.is_owner ? "👑" : (data.user_name || "U").substring(0, 1).toUpperCase());
+    if (hName) hName.textContent = !isLoggedIn ? "Đăng Nhập" : (data.user_name || "Người dùng");
+    if (hAvatar) {
+        if (isLoggedIn && data.user_avatar) {
+            hAvatar.innerHTML = `<img src="${escapeHtml(data.user_avatar)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`;
+        } else {
+            hAvatar.textContent = !isLoggedIn ? "👤" : (data.user_name || "U").substring(0, 1).toUpperCase();
+        }
+    }
     if (hPro) {
         hPro.style.display = (isLoggedIn && data.is_pro) ? "inline-block" : "none";
     }
 
-    // Cập nhật câu chào Hero theo danh tính
+    // Cập nhật câu chào Hero theo danh tính & phong cách tài khoản
     const heroTitle = document.getElementById("hero-title");
     if (heroTitle) {
-        if (data.is_owner) {
-            heroTitle.textContent = "Chào anh Trường! Em có thể giúp gì cho anh hôm nay?";
-        } else if (isLoggedIn && data.user_call_name) {
-            heroTitle.textContent = `Chào ${data.user_call_name}! KINI AI có thể giúp gì cho bạn hôm nay?`;
+        if (isLoggedIn && data.user_call_name) {
+            heroTitle.textContent = `Chào ${data.user_call_name}! KINI AI có thể giúp gì cho ${data.user_call_name} hôm nay?`;
         } else {
             heroTitle.textContent = "Chào bạn! KINI AI có thể giúp gì cho bạn hôm nay?";
         }
@@ -4939,9 +5023,15 @@ function renderDeviceIdentityUI(data) {
     const statusCall = document.getElementById("g-status-call-name");
     const statusSub = document.getElementById("g-status-sub-text");
 
-    if (fAvatar) fAvatar.textContent = !isLoggedIn ? "👤" : (data.user_name || "U").substring(0, 1).toUpperCase();
-    if (fName) fName.textContent = !isLoggedIn ? "Chưa đăng nhập" : (data.is_owner ? (data.user_name || "Anh Trường") : (data.user_name || "Khách"));
-    if (fEmail) fEmail.textContent = !isLoggedIn ? "Bấm nút bên dưới để đăng nhập" : (data.user_email || "Chưa liên kết email");
+    if (fAvatar) {
+        if (isLoggedIn && data.user_avatar) {
+            fAvatar.innerHTML = `<img src="${escapeHtml(data.user_avatar)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`;
+        } else {
+            fAvatar.textContent = !isLoggedIn ? "👤" : (data.user_name || "U").substring(0, 1).toUpperCase();
+        }
+    }
+    if (fName) fName.textContent = !isLoggedIn ? "Chưa đăng nhập" : (data.user_name || "Người dùng");
+    if (fEmail) fEmail.textContent = !isLoggedIn ? "Bấm nút bên dưới để đăng nhập Google" : (data.user_email || "Chưa liên kết email");
     if (fBadge) fBadge.style.display = (isLoggedIn && data.is_pro) ? "inline-block" : "none";
     if (fTag) {
         if (!isLoggedIn) {
@@ -4949,19 +5039,17 @@ function renderDeviceIdentityUI(data) {
             fTag.style.color = "#94a3b8";
             fTag.style.borderColor = "rgba(148, 163, 184, 0.3)";
         } else {
-            fTag.textContent = data.is_owner ? "👑 Thiết bị Chủ Nhân" : "👤 Thiết bị Khách";
-            fTag.style.color = data.is_owner ? "#00f2fe" : "#fbbf24";
-            fTag.style.borderColor = data.is_owner ? "rgba(0, 242, 254, 0.3)" : "rgba(245, 158, 11, 0.3)";
+            fTag.textContent = data.auth_provider === "google" ? "🔵 Đã liên kết Google" : "👤 Tài khoản riêng";
+            fTag.style.color = "#38bdf8";
+            fTag.style.borderColor = "rgba(56, 189, 248, 0.35)";
         }
     }
-    if (statusCall) statusCall.textContent = !isLoggedIn ? "Khách vãng lai" : (data.user_call_name || (data.is_owner ? "Anh Trường" : "Bạn"));
+    if (statusCall) statusCall.textContent = !isLoggedIn ? "Khách vãng lai" : (data.user_call_name || "Bạn");
     if (statusSub) {
         if (!isLoggedIn) {
-            statusSub.innerHTML = `Hãy đăng nhập để KINI AI nạp lại ký ức cá nhân và mở toàn bộ đặc quyền Pro.`;
-        } else if (data.is_owner) {
-            statusSub.innerHTML = `KINI AI sẽ luôn xưng <strong>"Em"</strong> và nạp toàn bộ ký ức dài hạn.`;
+            statusSub.innerHTML = `Hãy đăng nhập Google để lưu toàn bộ hội thoại, bộ nhớ và phong cách AI riêng của bạn.`;
         } else {
-            statusSub.innerHTML = `KINI AI sẽ xưng <strong>"${escapeHtml(data.ai_call_name || 'Tôi')}"</strong> và gọi bạn là <strong>"${escapeHtml(data.user_call_name || 'Bạn')}"</strong>.`;
+            statusSub.innerHTML = `KINI AI xưng <strong>"${escapeHtml(data.ai_call_name || 'Tôi')}"</strong> và gọi bạn là <strong>"${escapeHtml(data.user_call_name || 'Bạn')}"</strong>.`;
         }
     }
 

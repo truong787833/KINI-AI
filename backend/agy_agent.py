@@ -202,8 +202,9 @@ def run_agy_agent_task(
         actions_log.append({"tool": "kini_text_to_speech", "success": res.get("success", False)})
         return json.dumps(res, ensure_ascii=False)
 
-    user_address = "Anh Trường" if client_id == "master" else "Bạn"
-    self_ref = "Em" if client_id == "master" else "Tôi"
+    from . import database
+    user_address = database.get_setting("user_call_name", "Bạn", client_id=client_id) or "Bạn"
+    self_ref = database.get_setting("ai_call_name", "Tôi", client_id=client_id) or "Tôi"
 
     system_instructions = (
         f"Bạn là KINI AI Autonomous Agent (vận hành trên Google Antigravity SDK).\n"

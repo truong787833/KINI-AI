@@ -156,11 +156,11 @@
                     </button>
                     <!-- Wrapper Định Vị Tuyệt Đối Cho Profile Pill & Profile Flyout -->
                     <div class="user-profile-nav-wrapper" id="user-profile-nav-wrapper">
-                        <!-- Badge Chủ Nhân Chuẩn Mực: Anh Trường -->
-                        <div class="user-pill google-profile-pill" id="btn-user-profile" title="Chủ nhân: Anh Trường (Bấm để xem/sửa xưng hô & tài khoản)">
-                            <div class="user-header-avatar" id="user-header-avatar">👑</div>
-                            <span class="user-name" id="user-header-name">Anh Trường</span>
-                            <span class="badge-pro-pill" id="user-header-pro">Pro</span>
+                        <!-- Badge Tài Khoản Người Dùng -->
+                        <div class="user-pill google-profile-pill" id="btn-user-profile" title="Tài khoản KINI AI (Bấm để xem/đổi tài khoản & phong cách AI)">
+                            <div class="user-header-avatar" id="user-header-avatar">👤</div>
+                            <span class="user-name" id="user-header-name">Đăng Nhập</span>
+                            <span class="badge-pro-pill" id="user-header-pro" style="display: none;">Pro</span>
                         </div>
 
                         <!-- GOOGLE GEMINI STYLE PROFILE FLYOUT -->
@@ -716,14 +716,14 @@
                     <div class="art-control-pane">
                         <div class="form-group">
                             <label class="form-label"><b>Mô tả bức ảnh / Logo bạn muốn tạo:</b></label>
-                            <textarea id="art-prompt-input" class="art-prompt-textarea" rows="3" placeholder="Nhập ý tưởng bằng tiếng Việt (Ví dụ: Thiết kế poster kẹo dẻo chip chip mây và gạo 3D tươi vui; Logo robot KINI AI viền vàng bóng bẩy...)"></textarea>
+                            <textarea id="art-prompt-input" class="art-prompt-textarea" rows="3" placeholder="Nhập ý tưởng bằng tiếng Việt (Ví dụ: Thiết kế poster sản phẩm 3D hiện đại, logo thương hiệu tối giản sang trọng...)"></textarea>
                         </div>
 
                         <!-- Gợi ý mẫu 1 chạm -->
                         <div class="art-presets-wrap">
                             <span class="art-presets-label">Gợi ý nhanh:</span>
                             <div class="art-presets-list">
-                                <button class="art-preset-pill" data-preset="Thiết kế poster kẹo dẻo chip chip mây và gạo phong cách 3D Pixar, rực rỡ sắc màu, ngon mắt, 8k">🍬 Poster Kẹo Dẻo 3D</button>
+                                <button class="art-preset-pill" data-preset="Thiết kế poster quảng cáo sản phẩm phong cách 3D Pixar, ánh sáng studio rực rỡ, sắc nét 8k">✨ Poster Sản Phẩm 3D</button>
                                 <button class="art-preset-pill" data-preset="Logo huy hiệu tròn 3D robot KINI AI mạ vàng bóng bẩy, chữ nổi khối KINI AI Ultimate AI OS, phát sáng neon, 8k">👑 Logo KINI AI 3D</button>
                                 <button class="art-preset-pill" data-preset="Thành phố công nghệ tương lai cyberpunk neon rực rỡ sắc màu trong màn mưa đêm, xe bay lượn, 8k">🌃 Cyberpunk Neon</button>
                                 <button class="art-preset-pill" data-preset="Chú mèo con dễ thương mặc bộ đồ phi hành gia lơ lửng ngoài vũ trụ, ngắm nhìn trái đất, siêu nét">🐱 Mèo Phi Hành Gia</button>
@@ -922,9 +922,30 @@
                     </small>
                 </div>
 
-                <div class="form-group" style="margin-top: 16px;">
-                    <label>Lời Nhắc Tính Cách AI (System Persona)</label>
-                    <textarea id="setting-persona" class="form-input" rows="4" placeholder="Dạy tính cách hoặc phong cách xưng hô riêng cho KINI AI tại đây (Ví dụ: 'Hãy xưng là Tôi và gọi tôi là Bạn', 'Trả lời ngắn gọn, logic')..."></textarea>
+                <div class="settings-divider" style="margin: 18px 0 12px; border-top: 1px solid var(--border-color);"></div>
+                <div style="font-size: 0.76rem; font-weight: 700; color: #38bdf8; letter-spacing: 0.05em; margin-bottom: 10px;">🎓 HUẤN LUYỆN & PHONG CÁCH AI RIÊNG (THEO TÀI KHOẢN)</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 0.82rem;">KINI AI gọi bạn là:</label>
+                        <input type="text" id="setting-user-call" class="form-input" placeholder="Ví dụ: Bạn, Anh Nam, Chị Lan...">
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 0.82rem;">KINI AI tự xưng là:</label>
+                        <input type="text" id="setting-ai-call" class="form-input" placeholder="Ví dụ: Tôi, Em, KINI...">
+                    </div>
+                </div>
+                <div class="form-group" style="margin-top: 10px;">
+                    <label style="font-size: 0.82rem;">Phong cách dạy AI & Tính cách:</label>
+                    <textarea id="setting-ai-teaching-style" class="form-input" rows="2" placeholder="Ví dụ: Thân thiện, hài hước, giải thích từng bước như chuyên gia; hoặc nghiêm túc, học thuật..."></textarea>
+                </div>
+                <div class="form-group" style="margin-top: 10px;">
+                    <label style="font-size: 0.82rem;">Phong cách làm việc & Trả lời:</label>
+                    <textarea id="setting-ai-work-style" class="form-input" rows="2" placeholder="Ví dụ: Đi thẳng vào trọng tâm, ngắn gọn, luôn đưa checklist hành động thực tế..."></textarea>
+                </div>
+
+                <div class="form-group" style="margin-top: 12px;">
+                    <label>Lời Nhắc Tính Cách AI Nâng Cao (System Persona)</label>
+                    <textarea id="setting-persona" class="form-input" rows="3" placeholder="Quy tắc nâng cao riêng cho AI của tài khoản này..."></textarea>
                 </div>
 
                 <div class="settings-divider" style="margin: 18px 0 12px; border-top: 1px solid var(--border-color);"></div>
@@ -1081,7 +1102,7 @@
             <div class="voice-live-status" id="voice-live-status">Sẵn sàng. Hãy nói bất cứ điều gì...</div>
             
             <div class="voice-live-transcript-box" id="voice-live-transcript">
-                <div class="transcript-line transcript-assistant">KINI AI sẵn sàng lắng nghe anh Trường.</div>
+                <div class="transcript-line transcript-assistant">KINI AI sẵn sàng lắng nghe bạn.</div>
             </div>
 
             <div class="voice-live-controls">
@@ -1244,20 +1265,31 @@
                 <button class="modal-close" data-close="modal-auth-login">&times;</button>
             </div>
             <div class="modal-body auth-login-body">
+                <button class="btn" id="btn-google-oauth-login" style="width: 100%; background: #ffffff; color: #1f2937; border: 1px solid #d1d5db; border-radius: 12px; padding: 11px 14px; font-weight: 700; font-size: 0.92rem; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.18);">
+                    <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                    <span>Tiếp tục bằng tài khoản Google</span>
+                </button>
+
+                <div style="display:flex; align-items:center; gap:8px; margin: 4px 0 12px; color: var(--text-muted); font-size: 0.76rem;">
+                    <span style="flex:1; height:1px; background:var(--border-color);"></span>
+                    <span>hoặc đăng nhập nhanh bằng Gmail</span>
+                    <span style="flex:1; height:1px; background:var(--border-color);"></span>
+                </div>
+
                 <div class="auth-form-fields">
                     <div class="form-group">
                         <label>Email Google (Gmail) của bạn:</label>
-                        <input type="email" id="input-login-email" class="form-input" placeholder="Nhập Gmail (ví dụ: minhquan@gmail.com)...">
+                        <input type="email" id="input-login-email" class="form-input" placeholder="Nhập Gmail (ví dụ: tenban@gmail.com)...">
                     </div>
                     <div class="form-group">
                         <label>Google Gemini API Key (tùy chọn):</label>
                         <input type="password" id="input-login-apikey" class="form-input" placeholder="Dán mã API Key (có thể bỏ qua nếu đã nhập)">
                         <div class="form-help" style="font-size:0.75rem; color:var(--text-muted); margin-top:4px;">
-                            🔑 Khóa API được lưu bảo mật trên trình duyệt của bạn. <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:var(--primary); text-decoration:underline;">Lấy API Key miễn phí 100% tại Google AI Studio</a>.
+                            🔑 Lưu riêng theo tài khoản của bạn. <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:var(--primary); text-decoration:underline;">Lấy API Key miễn phí 100% tại Google AI Studio</a>.
                         </div>
                     </div>
                     <details style="margin: 6px 0 10px; border: 1px solid var(--border-color); border-radius: 10px; padding: 8px 12px; background: rgba(255,255,255,0.02);">
-                        <summary style="cursor: pointer; font-size: 0.82rem; color: var(--text-secondary); font-weight: 600;">⚙️ Tùy chỉnh tên & cách xưng hô (không bắt buộc)</summary>
+                        <summary style="cursor: pointer; font-size: 0.82rem; color: var(--text-secondary); font-weight: 600;">⚙️ Tùy chỉnh xưng hô & phong cách AI (không bắt buộc)</summary>
                         <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;">
                             <div class="form-group" style="margin:0;">
                                 <label style="font-size:0.8rem;">Tên hiển thị:</label>
@@ -1265,20 +1297,20 @@
                             </div>
                             <div class="form-group" style="margin:0;">
                                 <label style="font-size:0.8rem;">KINI AI gọi bạn là:</label>
-                                <input type="text" id="input-login-call" class="form-input" placeholder="Ví dụ: Anh Nam, Chị Lan, Bạn...">
+                                <input type="text" id="input-login-call" class="form-input" placeholder="Mặc định: Bạn (hoặc Anh Nam, Chị Lan...)">
                             </div>
                             <div class="form-group" style="margin:0;">
                                 <label style="font-size:0.8rem;">KINI AI tự xưng là:</label>
                                 <select id="select-login-ai-call" class="form-input">
-                                    <option value="Em">Em (Thân mật, tôn trọng)</option>
                                     <option value="Tôi">Tôi (Lịch sự, khách quan)</option>
+                                    <option value="Em">Em (Thân mật, tôn trọng)</option>
                                     <option value="KINI AI">KINI AI</option>
                                 </select>
                             </div>
                         </div>
                     </details>
                     <button class="btn btn-primary" id="btn-submit-login" style="width: 100%; margin-top: 6px; padding: 11px 0; font-weight: 700;">
-                        <span>🚀</span> Đăng Nhập Nhanh Bằng Google
+                        <span>🚀</span> Vào Không Gian AI Riêng
                     </button>
                 </div>
             </div>
@@ -1485,6 +1517,6 @@
         </div>
     </div>
 
-    <script src="/static/app.js?v=20261202_1140"></script>
+    <script src="/static/app.js?v=20261202_1200"></script>
 </body>
 </html>

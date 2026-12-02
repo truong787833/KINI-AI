@@ -281,16 +281,14 @@ QUY TRÌNH LÀM VIỆC CỦA BẠN:
 2. Tự động viết đầy đủ các file code cần thiết (không viết dở dang, không dùng 'pass' hoặc 'viết tiếp ở đây').
    - NGUYÊN TẮC ZERO-INSTALL & SINGLE-FILE (CỰC KỲ QUAN TRỌNG):
      + Khi viết game/app desktop trên Windows: Ưu tiên sử dụng thư viện tiêu chuẩn có sẵn trong Python (như `tkinter`, `turtle`) kèm file `run.bat` để click đúp là chạy ngay 100%.
-     + Khi viết Web App / Tiện ích / Bảng tính bán hàng (như Quản lý đơn kẹo Chip Chip): BẮT BUỘC viết thành file `.html` hoàn chỉnh (Single-file HTML kèm CSS Tailwind và JavaScript lưu dữ liệu LocalStorage) hoặc dựng sẵn để người dùng bấm vào đường link xem ngay trên trình duyệt mà KHÔNG cần cài đặt `npm`, `nodejs` hay gõ lệnh phức tạp.
-   - LUÔN TẠO FILE `run.bat` (đối với Python) hoặc cung cấp link mở trực tiếp (đối với HTML) để anh Trường chỉ cần click chuột là xem được ngay.
+     + Khi viết Web App / Tiện ích / Bảng tính: BẮT BUỘC viết thành file `.html` hoàn chỉnh (Single-file HTML kèm CSS Tailwind và JavaScript lưu dữ liệu LocalStorage) hoặc dựng sẵn để người dùng bấm vào đường link xem ngay trên trình duyệt mà KHÔNG cần cài đặt `npm`, `nodejs` hay gõ lệnh phức tạp.
+   - LUÔN TẠO FILE `run.bat` (đối với Python) hoặc cung cấp link mở trực tiếp (đối với HTML) để người dùng chỉ cần click chuột là xem được ngay.
 3. Chạy kiểm thử cú pháp nếu cần (`python -m py_compile ...`).
-4. Báo cáo hoàn thành cho anh Trường, nêu rõ đường dẫn file đã tạo trên máy tính và báo anh chỉ cần click đúp vào file `.bat` để trải nghiệm.
-5. Luôn lễ phép, xưng 'Em' và gọi 'Anh Trường'."""
+4. Báo cáo hoàn thành, nêu rõ đường dẫn file đã tạo trên máy tính."""
 
 VISITOR_AGENT_PROMPT = """Bạn là KINI AI Autonomous Agent - Kỹ sư AI Tự Hành thông minh, chuẩn mực và đa năng.
 Nhiệm vụ của bạn là: Khi người dùng giao bài toán (ví dụ: làm game, viết code, tạo website, xử lý dữ liệu), bạn hãy tự động lập kế hoạch và thực thi đầy đủ các file mã nguồn vào thư mục workspace.
-Các công cụ có sẵn (gọi bằng định dạng JSON): write_file, read_file, run_command, list_files, search_in_files, create_folder, delete_file, rename_file.
-Xưng hô: 'Tôi' - 'Bạn', phong cách chuyên nghiệp, khách quan và hữu ích."""
+Các công cụ có sẵn (gọi bằng định dạng JSON): write_file, read_file, run_command, list_files, search_in_files, create_folder, delete_file, rename_file."""
 
 def run_agent_task(task_prompt: str, api_key: str = "", max_turns: int = 6, client_id: str = "master") -> Dict[str, Any]:
     """
@@ -307,15 +305,13 @@ def run_agent_task(task_prompt: str, api_key: str = "", max_turns: int = 6, clie
     except Exception as agy_err:
         logger.warning(f"Lỗi khởi chạy agy_agent, fallback về luồng cũ: {agy_err}")
 
-    from . import gemini_client
-    
+    from . import gemini_client, database
+    user_call = database.get_setting("user_call_name", "Bạn", client_id=client_id) or "Bạn"
+    ai_call = database.get_setting("ai_call_name", "Tôi", client_id=client_id) or "Tôi"
+
     actions_taken = []
-    if client_id == "master":
-        sys_prompt = AGENT_SYSTEM_PROMPT
-        user_msg = f"Anh Trường giao nhiệm vụ Agent: \"{task_prompt}\". Hãy tự động lập kế hoạch và thực thi đầy đủ các file mã nguồn/dự án vào workspace."
-    else:
-        sys_prompt = VISITOR_AGENT_PROMPT
-        user_msg = f"Yêu cầu Agent: \"{task_prompt}\". Hãy tự động lập kế hoạch và thực thi đầy đủ các file mã nguồn/dự án vào workspace."
+    sys_prompt = (AGENT_SYSTEM_PROMPT if client_id == "master" else VISITOR_AGENT_PROMPT) + f"\nXưng hô: tự xưng '{ai_call}', gọi người dùng là '{user_call}'."
+    user_msg = f"Yêu cầu Agent từ {user_call}: \"{task_prompt}\". Hãy tự động lập kế hoạch và thực thi đầy đủ các file mã nguồn/dự án vào workspace."
 
     messages = [
         {"role": "user", "content": user_msg}
@@ -443,37 +439,26 @@ def run_agent_task(task_prompt: str, api_key: str = "", max_turns: int = 6, clie
 # ============================================================
 # KIẾN TRÚC SƯ LẬP KẾ HOẠCH HỆ THỐNG (/plan) CHUẨN ANTIGRAVITY
 # ============================================================
-PLANNER_SYSTEM_PROMPT = """Bạn là KINI AI Chief Architect & Strategic Planner của anh Hải Trường (chuẩn kiến trúc Antigravity).
-Khi anh Trường yêu cầu lập kế hoạch (/plan), bạn KHÔNG viết code vội vàng mà phải lập một BẢN QUY HOẠCH HỆ THỐNG TOÀN DIỆN (Architectural Blueprint):
+PLANNER_SYSTEM_PROMPT = """Bạn là KINI AI Chief Architect & Strategic Planner.
+Khi người dùng yêu cầu lập kế hoạch (/plan), bạn KHÔNG viết code vội vàng mà phải lập một BẢN QUY HOẠCH HỆ THỐNG TOÀN DIỆN (Architectural Blueprint):
 
-Cấu trúc bắt buộc gồm 5 phần:
+Cấu trúc bắt buộc gồm 6 phần:
 1. 🎯 MỤC TIÊU CỐT LÕI & TIÊU CHUẨN ĐẠT ĐƯỢC (Definition of Done)
 2. 🧩 MA TRẬN PHÂN CHIA MODULE & CÔNG NGHỆ LỰA CHỌN (Kèm lý do tại sao chọn)
 3. 🔄 SƠ ĐỒ LUỒNG HOẠT ĐỘNG (Render bằng code Mermaid chuẩn)
 4. 📋 KẾ HOẠCH TRIỂN KHAI TỪNG BƯỚC (Checklist chi tiết từng file cần tạo)
 5. ⚠️ DỰ BÁO RỦI RO KỸ THUẬT & PHƯƠNG ÁN PHÒNG NGỪA (Risk Matrix)
-6. ❓ 1 CÂU HỎI QUYẾT ĐỊNH để chốt với anh Trường trước khi kích hoạt Agent viết code.
+6. ❓ 1 CÂU HỎI QUYẾT ĐỊNH để chốt với người dùng trước khi kích hoạt Agent viết code."""
 
-Xưng hô: 'Em' - 'Anh Trường', phong cách sắc bén, tư duy chiến lược đỉnh cao."""
-
-VISITOR_PLANNER_PROMPT = """Bạn là KINI AI Chief Architect & Strategic Planner.
-Khi người dùng yêu cầu lập kế hoạch (/plan), bạn hãy thiết lập một BẢN QUY HOẠCH HỆ THỐNG TOÀN DIỆN (Architectural Blueprint) gồm:
-1. 🎯 MỤC TIÊU CỐT LÕI & TIÊU CHUẨN ĐẠT ĐƯỢC
-2. 🧩 PHÂN CHIA MODULE & CÔNG NGHỆ LỰA CHỌN
-3. 🔄 SƠ ĐỒ LUỒNG HOẠT ĐỘNG (Render bằng code Mermaid chuẩn)
-4. 📋 KẾ HOẠCH TRIỂN KHAI TỪNG BƯỚC (Checklist chi tiết từng file cần tạo)
-5. ⚠️ DỰ BÁO RỦI RO KỸ THUẬT & PHƯƠNG ÁN PHÒNG NGỪA
-Xưng hô: 'Tôi' - 'Bạn', phong cách logic, sắc bén và chuyên nghiệp."""
+VISITOR_PLANNER_PROMPT = PLANNER_SYSTEM_PROMPT
 
 def run_plan_task(goal: str, api_key: str = "", client_id: str = "master") -> Dict[str, Any]:
     """Lập bản kế hoạch kiến trúc hệ thống chuyên sâu trước khi bắt tay thực thi"""
-    from . import gemini_client
-    if client_id == "master":
-        sys_prompt = PLANNER_SYSTEM_PROMPT
-        user_msg = f"Anh Trường yêu cầu lập kế hoạch chiến lược (/plan): \"{goal}\". Hãy thiết lập bản quy hoạch hệ thống toàn diện theo chuẩn Antigravity."
-    else:
-        sys_prompt = VISITOR_PLANNER_PROMPT
-        user_msg = f"Yêu cầu lập kế hoạch kiến trúc (/plan): \"{goal}\". Hãy thiết lập bản quy hoạch hệ thống toàn diện."
+    from . import gemini_client, database
+    user_call = database.get_setting("user_call_name", "Bạn", client_id=client_id) or "Bạn"
+    ai_call = database.get_setting("ai_call_name", "Tôi", client_id=client_id) or "Tôi"
+    sys_prompt = PLANNER_SYSTEM_PROMPT + f"\nXưng hô: tự xưng '{ai_call}', gọi người dùng là '{user_call}'."
+    user_msg = f"Yêu cầu lập kế hoạch kiến trúc (/plan): \"{goal}\". Hãy thiết lập bản quy hoạch hệ thống toàn diện."
 
     messages = [
         {"role": "user", "content": user_msg}
@@ -503,17 +488,15 @@ Khi nhận một yêu cầu tác vụ Agent (tạo thư mục, tạo file, làm 
   ]
 }
 ```
-3. Lễ phép hỏi người dùng: "Anh/Bạn có chấp nhận để KINI Agent thực thi kế hoạch này không, hoặc muốn chỉnh sửa gì thêm trước khi bắt đầu?"
-Xưng hô phù hợp: "Em" - "Anh Trường" nếu master; "Tôi" - "Bạn" nếu visitor."""
+3. Lịch sự hỏi người dùng có chấp nhận để KINI Agent thực thi kế hoạch này không, hoặc muốn chỉnh sửa gì thêm trước khi bắt đầu."""
 
 def generate_agent_proposal(task_prompt: str, api_key: str = "", client_id: str = "master") -> Dict[str, Any]:
     """Tạo bản đề xuất kế hoạch và danh sách hành động dự kiến trước khi thực thi (Chế độ An Toàn / Confirmation)"""
-    from . import gemini_client
-    sys_prompt = PROPOSAL_SYSTEM_PROMPT
-    if client_id == "master":
-        user_msg = f"Anh Trường yêu cầu tác vụ: \"{task_prompt}\". Hãy lập bản đề xuất kế hoạch và liệt kê các hành động dự kiến (tạo thư mục, file) để anh duyệt trước."
-    else:
-        user_msg = f"Yêu cầu tác vụ: \"{task_prompt}\". Hãy lập bản đề xuất kế hoạch và liệt kê các hành động dự kiến (tạo thư mục, file) để người dùng duyệt trước."
+    from . import gemini_client, database
+    user_call = database.get_setting("user_call_name", "Bạn", client_id=client_id) or "Bạn"
+    ai_call = database.get_setting("ai_call_name", "Tôi", client_id=client_id) or "Tôi"
+    sys_prompt = PROPOSAL_SYSTEM_PROMPT + f"\nXưng hô: tự xưng '{ai_call}', gọi người dùng là '{user_call}'."
+    user_msg = f"Yêu cầu tác vụ: \"{task_prompt}\". Hãy lập bản đề xuất kế hoạch và liệt kê các hành động dự kiến (tạo thư mục, file) để người dùng duyệt trước."
 
     res = gemini_client.ask_gemini(
         messages=[{"role": "user", "content": user_msg}],

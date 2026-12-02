@@ -1029,3 +1029,14 @@
 - **Tài nguyên mới:** Chép từ `antigravity-custom-theme-mod/themes/assets` sang `static/themes/` (`wallpapergeminichan.mp4`, `furina-bg.mp4`, `wlop_cosmic_2k.webp`, poster & SVG).
 - **Tách lớp CSS an toàn (`static/themes_glass.css`):** Chỉ kích hoạt qua `body[data-kini-theme="..."]` và `data-kini-glass`, giữ nguyên 100% giao diện mặc định `KINI Dark` khi không bật.
 - **Giao diện & Điều khiển (`static/index.html`, `static/app.js`):** Thêm lớp nền `#kini-live-backdrop`, nút đổi nhanh `🎨` trên thanh trên cùng và mục chọn **Giao Diện Nền Động & Kính Mờ** trong `⚙ Cài Đặt`, lưu bền vững trong `localStorage` (`kini_ui_theme`, `kini_ui_glass`).
+
+
+---
+
+### Mốc Kiến Trúc (2026-12-02): Đăng Nhập Google OAuth Đa Nền Tảng, Cô Lập 100% Tài Khoản & Xuất Bản Android APK (`KINI_AI.apk`)
+- **Yêu cầu của anh Trường**: Đăng nhập Gmail thật của Google trên mọi nền tảng; giữ trạng thái đăng nhập bền vững; mọi nội dung (hội thoại, bộ nhớ, phong cách dạy AI, phong cách làm việc, xưng hô) lưu riêng 100% theo tài khoản; tài khoản mới hoàn toàn sạch sẽ không dính bất kỳ gợi ý/chi tiết cá nhân nào trước đây; xuất bản APK mới nhất chạy 100%.
+- **Triển khai thực tế**:
+  1. **Tách lõi trí tuệ sạch 100% (`backend/gemini_client.py`, `backend/agent_engine.py`, `backend/agy_agent.py`, `backend/app.py`)**: Gỡ bỏ toàn bộ tên riêng, xưng hô và ví dụ cá nhân cố định khỏi prompt cốt lõi; thay bằng cơ chế đọc động `user_call_name`, `ai_call_name`, `ai_teaching_style`, `ai_work_style`, `custom_persona` và `memories` riêng biệt theo từng `client_id`.
+  2. **Đăng nhập Google OAuth 2.0 & Mã hóa định danh tài khoản (`backend/app.py`)**: Bổ sung `/api/auth/google/status`, `/api/auth/google/login`, `/api/auth/google/callback`, `/api/auth/google/poll`; ánh xạ mỗi Gmail sang `acct_<sha256[:16]>` đồng nhất trên PC, Web và Mobile APK.
+  3. **Giao diện Huấn luyện & Phong cách AI Riêng (`static/index.html`, `static/app.js`)**: Bổ sung nút **Tiếp tục bằng tài khoản Google**, mục **Huấn Luyện & Phong Cách AI Riêng** trong `⚙ Cài Đặt`, và làm sạch các gợi ý/tiêu đề mặc định (bơm cache-buster `v=20261202_1200`).
+  4. **Xuất bản Android APK (`H:\KINI_AI\mobile_app` -> `dist_release/KINI_AI_v4.5.0.apk`, `dist_release/KINI_AI.apk`)**: Build thành công bản phát hành Flutter Android (46.2 MB) hỗ trợ User-Agent Chrome chuẩn cho Google OAuth, lưu phiên bền vững, micro Voice Live và chọn tệp tải lên.

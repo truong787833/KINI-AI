@@ -3,6 +3,8 @@ import re
 import json
 import uuid
 import base64
+import hashlib
+import secrets
 import threading
 import mimetypes
 import time
@@ -11,13 +13,14 @@ import asyncio
 import subprocess
 import urllib.parse
 import unicodedata
+import requests as http_requests
 from typing import Optional, List
 from datetime import datetime
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Header
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse, RedirectResponse, HTMLResponse
 
 from . import database
 from . import gemini_client
@@ -472,24 +475,14 @@ async def chat_with_kini(
         low_msg
     ))
     if (is_img_req or recent_image_path) and is_generic_edit_request:
-        if cid == "master":
-            guide_reply = (
-                "🎨 **Dạ thưa anh Trường, em đã sẵn sàng chỉnh sửa bức ảnh/logo này cho anh rồi ạ!** ✨\n\n"
-                "Anh muốn em thay đổi chi tiết nào ạ? Em có thể làm ngay:\n"
-                "- 📱 **Đổi số điện thoại** (Ví dụ anh nhắn: *'đổi số điện thoại thành 0367722091'*)\n"
-                "- ✏️ **Đổi tên / chữ thương hiệu** (Ví dụ: *'đổi tên thành ChipChip Bé Yêu'*)\n"
-                "- 🎨 **Đổi màu sắc / phong cách 3D** (Ví dụ: *'làm phong cách hoạt hình 3D Pixar nổi khối hơn'*)\n\n"
-                "Anh cho em biết chi tiết anh muốn đổi, em sẽ cập nhật và xuất ảnh mới ngay lập tức cho anh nhé!"
-            )
-        else:
-            guide_reply = (
-                "🎨 **Tôi đã sẵn sàng chỉnh sửa bức ảnh/logo này cho bạn:** ✨\n\n"
-                "Bạn muốn thay đổi chi tiết nào:\n"
-                "- 📱 **Đổi số điện thoại** (Ví dụ: *đổi số điện thoại thành 0367722091*)\n"
-                "- ✏️ **Đổi tên thương hiệu / chữ**\n"
-                "- 🎨 **Đổi màu sắc hoặc phong cách 3D**\n\n"
-                "Bạn hãy nhắn chi tiết muốn đổi, tôi sẽ xử lý ngay nhé!"
-            )
+        guide_reply = (
+            "🎨 **Đã sẵn sàng chỉnh sửa bức ảnh/logo này:** ✨\n\n"
+            "Hãy cho biết chi tiết bạn muốn thay đổi:\n"
+            "- 📱 **Đổi số điện thoại** (Ví dụ: *đổi số điện thoại thành 0367722091*)\n"
+            "- ✏️ **Đổi tên thương hiệu / chữ**\n"
+            "- 🎨 **Đổi màu sắc hoặc phong cách 3D**\n\n"
+            "Nhắn chi tiết muốn đổi để thực hiện ngay!"
+        )
         database.add_message(conv_id, "assistant", guide_reply, client_id=cid)
         return {
             "success": True,
@@ -582,22 +575,13 @@ async def chat_with_kini(
                 height=img_result.get("height", 1024),
                 client_id=cid
             )
-            if cid == "master":
-                assistant_reply = (
-                    f"🎨 **Em đã tạo xong tác phẩm cho anh Trường rồi ạ!** ✨\n\n"
-                    f"- 📝 **Chủ đề:** *\"{clean_prompt}\"*\n"
-                    f"- 🎭 **Phong cách:** *{detected_style.upper()}*\n"
-                    f"- ⚡ **Động cơ AI:** *FLUX.1 Pro Ultra HD & Gemini Prompt Engine*\n\n"
-                    f"Anh có thể bấm trực tiếp vào ảnh để phóng to, bấm các nút tải HD bên dưới hoặc dặn em tạo thêm các biến thể khác nhé!"
-                )
-            else:
-                assistant_reply = (
-                    f"🎨 **Tác phẩm của bạn đã hoàn thành:** ✨\n\n"
-                    f"- 📝 **Chủ đề:** *\"{clean_prompt}\"*\n"
-                    f"- 🎭 **Phong cách:** *{detected_style.upper()}*\n"
-                    f"- ⚡ **Động cơ AI:** *FLUX.1 Pro Ultra HD*\n\n"
-                    f"Bạn có thể bấm vào ảnh để phóng to hoặc tải ảnh HD về máy!"
-                )
+            assistant_reply = (
+                f"🎨 **Tác phẩm đã hoàn thành:** ✨\n\n"
+                f"- 📝 **Chủ đề:** *\"{clean_prompt}\"*\n"
+                f"- 🎭 **Phong cách:** *{detected_style.upper()}*\n"
+                f"- ⚡ **Động cơ AI:** *FLUX.1 Pro Ultra HD*\n\n"
+                f"Bấm vào ảnh để phóng to hoặc tải ảnh HD về máy!"
+            )
             database.add_message(conv_id, "assistant", assistant_reply, image_url=generated_img_url, client_id=cid)
             return {
                 "success": True,
@@ -607,10 +591,7 @@ async def chat_with_kini(
                 "model_used": "FLUX.1 AI Engine"
             }
         else:
-            if cid == "master":
-                fail_reply = f"⚠️ Dạ thưa anh Trường, hệ thống vẽ ảnh đang bận tạm thời: {img_result.get('error', 'Không phản hồi')}. Anh vui lòng thử bấm gửi lại giúp em nhé!"
-            else:
-                fail_reply = f"⚠️ Hệ thống tạo ảnh đang bận tạm thời: {img_result.get('error', 'Không phản hồi')}. Bạn vui lòng bấm gửi lại nhé!"
+            fail_reply = f"⚠️ Hệ thống tạo ảnh đang bận tạm thời: {img_result.get('error', 'Không phản hồi')}. Vui lòng bấm gửi lại!"
             database.add_message(conv_id, "assistant", fail_reply, client_id=cid)
             return {
                 "success": True,
@@ -644,7 +625,7 @@ async def chat_with_kini(
     # Bản Web 24/7 tuyệt đối không chạy KINI Agent can thiệp file hệ điều hành máy tính để bảo mật
     if not is_desktop:
         if msg_low.startswith("/agent"):
-            user_call = database.get_setting("user_call_name", "Anh Trường" if cid == "master" else "Bạn", client_id=cid)
+            user_call = database.get_setting("user_call_name", "Bạn", client_id=cid)
             agent_web_msg = (
                 f"💡 Thưa {user_call}, tính năng **KINI Agent** (tương tác trực tiếp với hệ điều hành và tạo tập tin trên máy tính) "
                 f"chỉ khả dụng trên ứng dụng **KINI AI Desktop (.EXE)** cài đặt trên máy tính của bạn nhằm bảo vệ an toàn tối đa cho máy chủ web.\n\n"
@@ -810,23 +791,16 @@ async def chat_with_kini(
 
     # Tối ưu hóa đặc biệt cho phiên đàm thoại giọng nói 2 chiều (Voice Live Mode)
     if is_voice_live == "1":
-        if cid == "master":
-            current_content_with_grounding += (
-                "\n\n[QUY TẮC ĐÀM THOẠI TRỰC TIẾP LIVE VOICE]: "
-                "Bạn đang trò chuyện bằng giọng nói trực tiếp qua micro với anh Trường. "
-                "Hãy xưng 'em' và gọi 'anh Trường'. "
-                "BẮT BUỘC TRẢ LỜI NGẮN GỌN (1 đến 2 câu ngắn, tối đa 30 từ), súc tích, đi thẳng vào ý chính, "
-                "KHÔNG chào hỏi sáo rỗng dài dòng, KHÔNG dùng markdown (*, #, _, code, gạch đầu dòng), "
-                "nói tự nhiên, lưu loát như người thật đang trò chuyện trực tiếp."
-            )
-        else:
-            current_content_with_grounding += (
-                "\n\n[QUY TẮC ĐÀM THOẠI TRỰC TIẾP LIVE VOICE]: "
-                "Bạn đang trò chuyện bằng giọng nói trực tiếp qua micro với người dùng. "
-                "BẮT BUỘC TRẢ LỜI NGẮN GỌN (1 đến 2 câu ngắn, tối đa 30 từ), súc tích, đi thẳng vào ý chính, "
-                "KHÔNG dùng markdown (*, #, _, code, gạch đầu dòng), "
-                "nói tự nhiên như người thật đang trò chuyện trực tiếp."
-            )
+        u_call = database.get_setting("user_call_name", "bạn", client_id=cid) or "bạn"
+        a_call = database.get_setting("ai_call_name", "tôi", client_id=cid) or "tôi"
+        current_content_with_grounding += (
+            f"\n\n[QUY TẮC ĐÀM THOẠI TRỰC TIẾP LIVE VOICE]: "
+            f"Bạn đang trò chuyện bằng giọng nói trực tiếp qua micro với {u_call}. "
+            f"Hãy tự xưng '{a_call}' và gọi người dùng là '{u_call}'. "
+            "BẮT BUỘC TRẢ LỜI NGẮN GỌN (1 đến 2 câu ngắn, tối đa 30 từ), súc tích, đi thẳng vào ý chính, "
+            "KHÔNG dùng markdown (*, #, _, code, gạch đầu dòng), "
+            "nói tự nhiên như người thật đang trò chuyện trực tiếp."
+        )
 
     # Tự động tính toán số học chuẩn xác 100% bằng Python (Chống ảo giác số học tuyệt đối)
     math_context = math_verifier.extract_and_verify_arithmetic(full_user_content)
@@ -1157,7 +1131,7 @@ async def chat_with_kini_stream(
     # Bản Web 24/7 không chạy Agent can thiệp file hệ điều hành máy tính để bảo mật
     if not is_desktop:
         if msg_low.startswith("/agent"):
-            user_call = database.get_setting("user_call_name", "Anh Trường" if cid == "master" else "Bạn", client_id=cid)
+            user_call = database.get_setting("user_call_name", "Bạn", client_id=cid)
             agent_web_msg = (
                 f"💡 Thưa {user_call}, tính năng **KINI Agent** (tương tác trực tiếp với hệ điều hành và tạo tập tin trên máy tính) "
                 f"chỉ khả dụng trên ứng dụng **KINI AI Desktop (.EXE)** cài đặt trên máy tính của bạn nhằm bảo vệ an toàn tối đa cho máy chủ web.\n\n"
@@ -1317,11 +1291,11 @@ async def chat_with_kini_stream(
             "BẮT BUỘC phải thực hiện phép tính cẩn thận từng bước (Double-Check), diễn giải rõ ràng phép cộng/trừ từng số hạng, "
             "tuyệt đối không được tính nhẩm sai hoặc làm tròn sai số."
         )
-    if not extracted_doc_text and re.search(r'(config\.py|app\.py|gemini_client\.py|mã nguồn|trong code|file hệ thống|trong thư mục h:\\kini_ai)', full_user_content.lower()):
+    if not extracted_doc_text and re.search(r'(config\.py|app\.py|gemini_client\.py|mã nguồn|trong code|file hệ thống)', full_user_content.lower()):
         current_content += (
             "\n\n[CẢNH BÁO HỆ THỐNG BẮT BUỘC - CHỐNG BỊA ĐẶT MÃ NGUỒN]: "
             "Trong phiên chat văn bản này KHÔNG có công cụ đọc file ổ đĩa nào được chạy và KHÔNG có file code nào được đính kèm. "
-            "BẮT BUỘC trả lời thật: 'Thưa anh Trường, trong luồng chat này em không thể tự đọc trực tiếp file mã nguồn hay cấu hình trên ổ đĩa nên em chưa biết chính xác nội dung bên trong. Anh vui lòng gửi đoạn code hoặc ảnh chụp lỗi lên để em kiểm tra chuẩn xác giúp anh nhé!' "
+            "BẮT BUỘC trả lời thật rằng trong luồng chat này không thể tự đọc trực tiếp file mã nguồn hay cấu hình trên ổ đĩa nên chưa biết chính xác nội dung bên trong, và đề nghị người dùng gửi đoạn code hoặc ảnh chụp lỗi lên để kiểm tra! "
             "TUYỆT ĐỐI CẤM tự bịa ra đoạn code mẫu hay khẳng định đã kiểm tra file!"
         )
     formatted_history.append({"role": "user", "content": current_content})
@@ -1569,10 +1543,7 @@ def create_image(data: dict, request: Request):
         )
         result["gallery_id"] = item_id
         if conv_id and conv_id != "default":
-            if cid == "master":
-                reply_text = f"🎨 **Em vừa hoàn thành tác phẩm trong KINI Art Studio cho anh Trường:**\n\n- 📝 **Chủ đề:** \"{prompt}\"\n- 🎭 **Phong cách:** {style.upper()} ({width}x{height})"
-            else:
-                reply_text = f"🎨 **Tác phẩm từ KINI Art Studio:**\n\n- 📝 **Chủ đề:** \"{prompt}\"\n- 🎭 **Phong cách:** {style.upper()} ({width}x{height})"
+            reply_text = f"🎨 **Tác phẩm từ KINI Art Studio:**\n\n- 📝 **Chủ đề:** \"{prompt}\"\n- 🎭 **Phong cách:** {style.upper()} ({width}x{height})"
             database.add_message(conv_id, "assistant", reply_text, image_url=result["image_url"], client_id=cid)
         return result
     else:
@@ -2192,50 +2163,210 @@ async def execute_deep_research_endpoint(request: Request, data: dict):
     }
 
 # ============================================================
-# 5.5. QUẢN LÝ TÀI KHOẢN, ĐĂNG NHẬP / ĐĂNG XUẤT & DANH TÍNH
+# 5.5. QUẢN LÝ TÀI KHOẢN GOOGLE OAUTH, ĐĂNG NHẬP / ĐĂNG XUẤT & DANH TÍNH ĐỘC LẬP
 # ============================================================
+_GOOGLE_OAUTH_STATES = {}
+
+def email_to_account_id(email: str) -> str:
+    clean = (email or "").strip().lower()
+    if not clean:
+        return ""
+    digest = hashlib.sha256(clean.encode("utf-8")).hexdigest()[:16]
+    return f"acct_{digest}"
+
+def _build_account_payload(cid: str) -> dict:
+    has_configured = database.get_setting("identity_configured", "0", client_id=cid) == "1"
+    is_logged_in = database.get_setting("is_logged_in", "0", client_id=cid) == "1"
+    user_email = database.get_setting("user_email", "", client_id=cid).strip()
+    user_name = database.get_setting("user_name", "Khách" if not is_logged_in else "Người dùng", client_id=cid).strip()
+    user_call_name = database.get_setting("user_call_name", "Bạn", client_id=cid).strip() or "Bạn"
+    ai_call_name = database.get_setting("ai_call_name", "Tôi", client_id=cid).strip() or "Tôi"
+    user_avatar = database.get_setting("user_avatar", "", client_id=cid).strip()
+    auth_provider = database.get_setting("auth_provider", "local", client_id=cid).strip()
+    ai_teaching_style = database.get_setting("ai_teaching_style", "", client_id=cid).strip()
+    ai_work_style = database.get_setting("ai_work_style", "", client_id=cid).strip()
+    is_owner = database.get_setting("is_owner", "0", client_id=cid) == "1"
+    return {
+        "client_id": cid,
+        "is_logged_in": is_logged_in,
+        "is_owner": is_owner and is_logged_in,
+        "user_name": user_name if is_logged_in else "Khách",
+        "user_call_name": user_call_name if is_logged_in else "Bạn",
+        "ai_call_name": ai_call_name if is_logged_in else "Tôi",
+        "user_email": user_email if is_logged_in else "",
+        "user_avatar": user_avatar if is_logged_in else "",
+        "auth_provider": auth_provider if is_logged_in else "guest",
+        "ai_teaching_style": ai_teaching_style if is_logged_in else "",
+        "ai_work_style": ai_work_style if is_logged_in else "",
+        "is_pro": is_logged_in,
+        "has_configured": has_configured
+    }
+
+@app.get("/api/auth/google/status")
+def google_oauth_status():
+    g_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    g_sec = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+    return {
+        "configured": bool(g_id and g_sec),
+        "client_id_prefix": g_id[:16] if g_id else ""
+    }
+
+@app.get("/api/auth/google/login")
+def google_oauth_login(request: Request, platform: str = "web", state: str = ""):
+    g_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    g_sec = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+    if not g_id or not g_sec:
+        raise HTTPException(
+            status_code=501,
+            detail="Máy chủ chưa cấu hình GOOGLE_CLIENT_ID và GOOGLE_CLIENT_SECRET. Hãy thêm 2 biến môi trường này trên Render hoặc .env."
+        )
+    oauth_state = state.strip() or secrets.token_urlsafe(24)
+    # Dọn các state quá 15 phút
+    now_ts = time.time()
+    for k in list(_GOOGLE_OAUTH_STATES.keys()):
+        if now_ts - _GOOGLE_OAUTH_STATES[k].get("created", 0) > 900:
+            _GOOGLE_OAUTH_STATES.pop(k, None)
+    _GOOGLE_OAUTH_STATES[oauth_state] = {
+        "status": "pending",
+        "created": now_ts,
+        "platform": platform
+    }
+
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+    host = request.headers.get("x-forwarded-host", request.headers.get("host", request.url.netloc))
+    redirect_uri = f"{proto}://{host}/api/auth/google/callback"
+
+    params = urllib.parse.urlencode({
+        "client_id": g_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "access_type": "offline",
+        "prompt": "select_account",
+        "state": oauth_state
+    })
+    return RedirectResponse(url=f"https://accounts.google.com/o/oauth2/v2/auth?{params}")
+
+@app.get("/api/auth/google/callback")
+def google_oauth_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    if error:
+        return HTMLResponse(f"<h3>Đăng nhập Google bị hủy hoặc lỗi: {error}</h3><script>setTimeout(()=>window.close(),2000);</script>", status_code=400)
+    g_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    g_sec = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+    if not code or not g_id or not g_sec:
+        return HTMLResponse("<h3>Thiếu mã xác thực Google OAuth.</h3>", status_code=400)
+
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+    host = request.headers.get("x-forwarded-host", request.headers.get("host", request.url.netloc))
+    redirect_uri = f"{proto}://{host}/api/auth/google/callback"
+
+    token_res = http_requests.post(
+        "https://oauth2.googleapis.com/token",
+        data={
+            "code": code,
+            "client_id": g_id,
+            "client_secret": g_sec,
+            "redirect_uri": redirect_uri,
+            "grant_type": "authorization_code"
+        },
+        timeout=15
+    )
+    if not token_res.ok:
+        return HTMLResponse(f"<h3>Lỗi trao đổi token Google: {token_res.text}</h3>", status_code=400)
+
+    access_token = token_res.json().get("access_token", "")
+    info_res = http_requests.get(
+        "https://www.googleapis.com/oauth2/v3/userinfo",
+        headers={"Authorization": f"Bearer {access_token}"},
+        timeout=15
+    )
+    if not info_res.ok:
+        return HTMLResponse("<h3>Không lấy được thông tin tài khoản Google.</h3>", status_code=400)
+
+    info = info_res.json()
+    email = (info.get("email") or "").strip().lower()
+    if not email:
+        return HTMLResponse("<h3>Tài khoản Google không có email hợp lệ.</h3>", status_code=400)
+
+    display_name = (info.get("name") or email.split("@")[0]).strip()
+    picture = (info.get("picture") or "").strip()
+    account_cid = email_to_account_id(email)
+
+    # Lưu thông tin tài khoản Google vào đúng không gian độc lập của tài khoản đó
+    # Giữ nguyên xưng hô / phong cách nếu tài khoản này đã từng dạy AI trước đó;
+    # Nếu là lần đầu đăng nhập -> hoàn toàn mới 100% ("Bạn" / "Tôi")!
+    existing_configured = database.get_setting("identity_configured", "0", client_id=account_cid)
+    database.set_setting("is_logged_in", "1", client_id=account_cid)
+    database.set_setting("auth_provider", "google", client_id=account_cid)
+    database.set_setting("user_email", email, client_id=account_cid)
+    database.set_setting("user_name", display_name, client_id=account_cid)
+    database.set_setting("user_avatar", picture, client_id=account_cid)
+    if existing_configured != "1":
+        database.set_setting("user_call_name", "Bạn", client_id=account_cid)
+        database.set_setting("ai_call_name", "Tôi", client_id=account_cid)
+        database.set_setting("identity_configured", "1", client_id=account_cid)
+
+    profile = _build_account_payload(account_cid)
+    state_entry = _GOOGLE_OAUTH_STATES.get(state)
+    platform = state_entry.get("platform", "web") if state_entry else "web"
+    if state:
+        _GOOGLE_OAUTH_STATES[state] = {
+            "status": "done",
+            "created": time.time(),
+            "platform": platform,
+            "profile": profile
+        }
+
+    profile_json = json.dumps(profile, ensure_ascii=False)
+    html = f"""<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đăng nhập Google thành công - KINI AI</title>
+<style>body{{background:#0d1017;color:#eef2ff;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center;padding:24px}}.card{{background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);border-radius:18px;padding:28px;max-width:400px}}.ok{{font-size:40px;margin-bottom:10px}}</style></head>
+<body><div class="card"><div class="ok">✅</div><h2>Đăng nhập Google thành công!</h2><p>{display_name} ({email})</p><p style="opacity:.75;font-size:14px">Đang đồng bộ không gian KINI AI riêng của bạn...</p></div>
+<script>
+const p = {profile_json};
+try {{
+  localStorage.setItem("kini_client_id", p.client_id);
+  localStorage.setItem("kini_user_profile_" + p.client_id, JSON.stringify(p));
+  localStorage.setItem("kini_onboarded_" + p.client_id, "1");
+}} catch(_) {{}}
+if (window.opener) {{
+  try {{ window.opener.postMessage({{ type: "kini_google_auth", profile: p }}, "*"); }} catch(_) {{}}
+  setTimeout(() => window.close(), 350);
+}} else if ("{platform}" !== "android") {{
+  setTimeout(() => {{ window.location.href = "/?google_auth=1"; }}, 500);
+}}
+</script></body></html>"""
+    return HTMLResponse(html)
+
+@app.get("/api/auth/google/poll")
+def google_oauth_poll(state: str = ""):
+    entry = _GOOGLE_OAUTH_STATES.get(state)
+    if not entry:
+        return {"status": "not_found"}
+    if entry.get("status") == "done":
+        return {"status": "done", "profile": entry.get("profile")}
+    return {"status": "pending"}
+
 @app.get("/api/device/identity")
 def get_device_identity(request: Request):
     cid = get_request_client_id(request)
     client_host = request.client.host if request.client else ""
     is_local = client_host in ["127.0.0.1", "localhost", "::1"]
 
-    has_configured_val = database.get_setting("identity_configured", "0", client_id=cid)
-    has_configured = (has_configured_val == "1")
-
-    # Chỉ tự động đăng nhập là chủ nhân nếu chạy trên local/desktop và đúng cid == 'master'
-    is_local_master = (cid == "master" and is_local)
-    is_logged_in_val = database.get_setting("is_logged_in", "1" if is_local_master else "0", client_id=cid)
-    is_logged_in = is_logged_in_val == "1"
-
-    is_owner_val = database.get_setting("is_owner", "1" if is_local_master else "0", client_id=cid)
-    user_email = database.get_setting("user_email", "haitruongproqt1@gmail.com" if is_local_master else "", client_id=cid).strip()
-    user_call_name = database.get_setting("user_call_name", "Anh Trường" if is_local_master else "Bạn", client_id=cid).strip()
-    user_name = database.get_setting("user_name", "Truong Hai" if is_local_master else "Khách", client_id=cid).strip()
-    ai_call_name = database.get_setting("ai_call_name", "Em" if is_local_master else "Tôi", client_id=cid).strip()
-
-    # Chỉ công nhận là chủ nhân nếu đúng trên máy localhost/desktop và khớp thông tin chủ nhân
-    is_owner = is_logged_in and is_local_master and (
-        (user_email.lower() == "haitruongproqt1@gmail.com") or 
-        (is_owner_val == "1" and user_call_name in ["Anh Trường", "Phùng Hải Trường"])
-    )
-
-    return {
-        "client_id": cid,
-        "is_logged_in": is_logged_in,
-        "is_owner": is_owner,
-        "user_name": user_name if is_logged_in else "Khách",
-        "user_call_name": user_call_name if is_logged_in else "Bạn",
-        "ai_call_name": ai_call_name if is_logged_in else "Tôi",
-        "user_email": user_email if is_logged_in else "",
-        "is_pro": is_owner and is_logged_in,
-        "has_configured": has_configured
-    }
+    # Trên localhost khi chưa đăng nhập tài khoản Google khác, giữ khả năng tự nhận diện chủ nhân máy cục bộ
+    if cid == "master" and is_local:
+        has_configured = database.get_setting("identity_configured", "0", client_id=cid) == "1"
+        is_logged_in = database.get_setting("is_logged_in", "1", client_id=cid) == "1"
+        if not has_configured and is_logged_in:
+            database.set_setting("is_logged_in", "1", client_id=cid)
+    return _build_account_payload(cid)
 
 @app.post("/api/auth/login")
 def auth_login(request: Request, data: dict):
     """
-    Đăng nhập tài khoản. Người dùng trên web luôn có hồ sơ và API Key riêng biệt 100%.
+    Đăng nhập tài khoản bằng Google/Gmail. Mỗi email ánh xạ sang 1 account_id cố định (acct_<hash>)
+    để đồng bộ 100% lịch sử, bộ nhớ và phong cách AI trên mọi nền tảng (PC, Web, Mobile APK).
     """
     cid = get_request_client_id(request)
     client_host = request.client.host if request.client else ""
@@ -2244,66 +2375,80 @@ def auth_login(request: Request, data: dict):
     raw_email = data.get("user_email", "").strip().lower()
     raw_owner = bool(data.get("is_owner", False))
 
-    # Bảo vệ an toàn: Chỉ máy localhost/desktop mới được đăng nhập vai trò chủ nhân Anh Trường
-    if (raw_owner or raw_email == "haitruongproqt1@gmail.com") and (is_local or cid == "master"):
-        is_owner = True
-        user_name = data.get("user_name", "Truong Hai").strip() or "Truong Hai"
-        user_email = "haitruongproqt1@gmail.com"
-        user_call_name = "Anh Trường"
-        ai_call_name = "Em"
+    if raw_email:
+        # Nếu đang trên máy local và đăng nhập đúng email master khi đang ở cid=master, giữ nguyên master DB cục bộ
+        if is_local and cid == "master" and raw_email == "haitruongproqt1@gmail.com" and raw_owner:
+            target_cid = "master"
+        else:
+            target_cid = email_to_account_id(raw_email)
     else:
-        is_owner = False
-        user_name = data.get("user_name", "Khách").strip() or "Khách"
-        user_email = raw_email if raw_email != "haitruongproqt1@gmail.com" else ""
-        user_call_name = data.get("user_call_name", "Bạn").strip() or "Bạn"
-        ai_call_name = data.get("ai_call_name", "Tôi").strip() or "Tôi"
+        target_cid = cid
 
-    api_key = data.get("api_key", "").strip()
+    existing_configured = database.get_setting("identity_configured", "0", client_id=target_cid) == "1"
+    default_name = (raw_email.split("@")[0] if raw_email else "Người dùng")
+    user_name = (data.get("user_name") or "").strip() or database.get_setting("user_name", default_name, client_id=target_cid) or default_name
 
-    database.set_setting("is_logged_in", "1", client_id=cid)
-    database.set_setting("is_owner", "1" if is_owner else "0", client_id=cid)
-    database.set_setting("user_name", user_name, client_id=cid)
-    database.set_setting("user_email", user_email, client_id=cid)
-    database.set_setting("user_call_name", user_call_name, client_id=cid)
-    database.set_setting("ai_call_name", ai_call_name, client_id=cid)
-    database.set_setting("identity_configured", "1", client_id=cid)
+    # Nếu tài khoản đã có cấu hình xưng hô/phong cách trước đó và request không ghi đè -> giữ nguyên
+    req_call = (data.get("user_call_name") or "").strip()
+    req_ai_call = (data.get("ai_call_name") or "").strip()
+    if req_call:
+        user_call_name = req_call
+    elif existing_configured:
+        user_call_name = database.get_setting("user_call_name", "Bạn", client_id=target_cid) or "Bạn"
+    else:
+        user_call_name = "Bạn"
 
+    if req_ai_call:
+        ai_call_name = req_ai_call
+    elif existing_configured:
+        ai_call_name = database.get_setting("ai_call_name", "Tôi", client_id=target_cid) or "Tôi"
+    else:
+        ai_call_name = "Tôi"
+
+    api_key = (data.get("api_key") or "").strip()
+    ai_teaching_style = (data.get("ai_teaching_style") or "").strip()
+    ai_work_style = (data.get("ai_work_style") or "").strip()
+
+    database.set_setting("is_logged_in", "1", client_id=target_cid)
+    database.set_setting("is_owner", "1" if (target_cid == "master" and is_local) else "0", client_id=target_cid)
+    database.set_setting("user_name", user_name, client_id=target_cid)
+    database.set_setting("user_email", raw_email, client_id=target_cid)
+    database.set_setting("user_call_name", user_call_name, client_id=target_cid)
+    database.set_setting("ai_call_name", ai_call_name, client_id=target_cid)
+    database.set_setting("auth_provider", data.get("auth_provider", "google_email"), client_id=target_cid)
+    database.set_setting("identity_configured", "1", client_id=target_cid)
+
+    if ai_teaching_style:
+        database.set_setting("ai_teaching_style", ai_teaching_style, client_id=target_cid)
+    if ai_work_style:
+        database.set_setting("ai_work_style", ai_work_style, client_id=target_cid)
     if api_key:
-        database.set_setting("gemini_api_key", api_key, client_id=cid)
+        database.set_setting("gemini_api_key", api_key, client_id=target_cid)
 
-    return {
-        "success": True,
-        "is_logged_in": True,
-        "is_owner": is_owner,
-        "user_name": user_name,
-        "user_email": user_email,
-        "user_call_name": user_call_name,
-        "ai_call_name": ai_call_name,
-        "is_pro": is_owner,
-        "message": f"Chào mừng {user_call_name} đã đăng nhập thành công!"
-    }
+    payload = _build_account_payload(target_cid)
+    payload["success"] = True
+    payload["message"] = f"Chào mừng {payload['user_name']} đã đăng nhập thành công!"
+    return payload
 
 @app.post("/api/auth/logout")
 def auth_logout(request: Request):
     """
-    Đăng xuất tài khoản khỏi thiết bị, chuyển về chế độ Khách.
+    Đăng xuất tài khoản khỏi thiết bị hiện tại, chuyển về trạng thái Khách (không xóa dữ liệu đã lưu trên tài khoản).
     """
     cid = get_request_client_id(request)
     database.set_setting("is_logged_in", "0", client_id=cid)
-    database.set_setting("is_owner", "0", client_id=cid)
-    database.set_setting("user_name", "Khách", client_id=cid)
-    database.set_setting("user_call_name", "Bạn", client_id=cid)
-    database.set_setting("ai_call_name", "Tôi", client_id=cid)
-    database.set_setting("user_email", "", client_id=cid)
-
     return {
         "success": True,
+        "client_id": cid,
         "is_logged_in": False,
         "is_owner": False,
         "user_name": "Khách",
         "user_call_name": "Bạn",
         "ai_call_name": "Tôi",
         "user_email": "",
+        "user_avatar": "",
+        "ai_teaching_style": "",
+        "ai_work_style": "",
         "is_pro": False,
         "message": "Đã đăng xuất tài khoản thành công."
     }
@@ -2311,44 +2456,26 @@ def auth_logout(request: Request):
 @app.post("/api/device/identity")
 def update_device_identity(request: Request, data: dict):
     cid = get_request_client_id(request)
-    client_host = request.client.host if request.client else ""
-    is_local = client_host in ["127.0.0.1", "localhost", "::1"]
+    raw_email = (data.get("user_email") or database.get_setting("user_email", "", client_id=cid)).strip().lower()
+    user_name = (data.get("user_name") or database.get_setting("user_name", "Người dùng", client_id=cid)).strip() or "Người dùng"
+    user_call_name = (data.get("user_call_name") or "Bạn").strip() or "Bạn"
+    ai_call_name = (data.get("ai_call_name") or "Tôi").strip() or "Tôi"
 
-    raw_owner = bool(data.get("is_owner", False))
-    raw_email = data.get("user_email", "").strip().lower()
-
-    if (raw_owner or raw_email == "haitruongproqt1@gmail.com") and (is_local or cid == "master"):
-        is_owner = True
-        user_name = data.get("user_name", "Truong Hai").strip() or "Truong Hai"
-        user_call_name = "Anh Trường"
-        ai_call_name = "Em"
-        user_email = "haitruongproqt1@gmail.com"
-    else:
-        is_owner = False
-        user_name = data.get("user_name", "Khách").strip() or "Khách"
-        user_call_name = data.get("user_call_name", "Bạn").strip() or "Bạn"
-        ai_call_name = data.get("ai_call_name", "Tôi").strip() or "Tôi"
-        user_email = raw_email if raw_email != "haitruongproqt1@gmail.com" else ""
-    
     database.set_setting("is_logged_in", "1", client_id=cid)
-    database.set_setting("is_owner", "1" if is_owner else "0", client_id=cid)
     database.set_setting("user_name", user_name, client_id=cid)
     database.set_setting("user_call_name", user_call_name, client_id=cid)
     database.set_setting("ai_call_name", ai_call_name, client_id=cid)
-    database.set_setting("user_email", user_email, client_id=cid)
+    if raw_email:
+        database.set_setting("user_email", raw_email, client_id=cid)
+    if "ai_teaching_style" in data:
+        database.set_setting("ai_teaching_style", (data.get("ai_teaching_style") or "").strip(), client_id=cid)
+    if "ai_work_style" in data:
+        database.set_setting("ai_work_style", (data.get("ai_work_style") or "").strip(), client_id=cid)
     database.set_setting("identity_configured", "1", client_id=cid)
-    
-    return {
-        "success": True,
-        "client_id": cid,
-        "is_logged_in": True,
-        "is_owner": is_owner,
-        "user_name": user_name,
-        "user_call_name": user_call_name,
-        "ai_call_name": ai_call_name,
-        "user_email": user_email,
-        "is_pro": is_owner
-    }
+
+    payload = _build_account_payload(cid)
+    payload["success"] = True
+    return payload
 
 # ============================================================
 # 6. CÀI ĐẶT
@@ -2358,34 +2485,24 @@ def read_settings(request: Request):
     cid = get_request_client_id(request)
     client_host = request.client.host if request.client else ""
     is_local = client_host in ["127.0.0.1", "localhost", "::1"]
-    
-    # Kiểm tra xem có phải tài khoản chính chủ của anh Trường trên máy cá nhân không
-    is_owner_val = database.get_setting("is_owner", "1" if cid == "master" else "0", client_id=cid)
-    user_email = database.get_setting("user_email", "", client_id=cid).strip().lower()
-    user_call_name = database.get_setting("user_call_name", "", client_id=cid).strip()
-    is_truong = (cid == "master" and is_local) and (
-        (user_email == "haitruongproqt1@gmail.com") or 
-        (is_owner_val == "1" and user_call_name in ["Anh Trường", "Phùng Hải Trường"])
-    )
 
-    if is_truong:
-        api_k = database.get_setting("gemini_api_key", "", client_id=cid) or database.get_setting("gemini_api_key", os.environ.get("GEMINI_API_KEY", ""), client_id="master")
-        saved_persona = database.get_setting("custom_persona", "", client_id=cid)
-        persona = saved_persona if saved_persona else gemini_client.DEFAULT_SYSTEM_PROMPT
-    else:
-        # Người dùng khác / Khách trên web: TUYỆT ĐỐI KHÔNG DÙNG CHUNG KEY VÀ KHÔNG LỘ PERSONA CỦA ANH TRƯỜNG!
-        api_k = database.get_setting("gemini_api_key", "", client_id=cid)
-        saved_persona = database.get_setting("custom_persona", "", client_id=cid)
-        user_call = user_call_name or "Bạn"
-        ai_call = database.get_setting("ai_call_name", "Tôi", client_id=cid) or "Tôi"
-        u_name = database.get_setting("user_name", "Người dùng", client_id=cid) or "Người dùng"
-        
-        default_guest_persona = f"""[SYSTEM IDENTITY: KINI AI - TRỢ LÝ TRÍ TUỆ NHÂN TẠO CÁ NHÂN]
+    api_k = database.get_setting("gemini_api_key", "", client_id=cid)
+    if not api_k and cid == "master" and is_local:
+        api_k = os.environ.get("GEMINI_API_KEY", "")
+
+    saved_persona = database.get_setting("custom_persona", "", client_id=cid)
+    user_call = database.get_setting("user_call_name", "Bạn", client_id=cid) or "Bạn"
+    ai_call = database.get_setting("ai_call_name", "Tôi", client_id=cid) or "Tôi"
+    u_name = database.get_setting("user_name", "Người dùng", client_id=cid) or "Người dùng"
+    ai_teaching_style = database.get_setting("ai_teaching_style", "", client_id=cid)
+    ai_work_style = database.get_setting("ai_work_style", "", client_id=cid)
+
+    default_persona = f"""[SYSTEM IDENTITY: KINI AI - TRỢ LÝ TRÍ TUỆ NHÂN TẠO CÁ NHÂN]
 - Tên: KINI AI.
 - Người dùng: "{u_name}".
 - Xưng hô: Gọi người dùng là "{user_call}", tự xưng là "{ai_call}".
-- Nhiệm vụ: Hỗ trợ giải đáp, tra cứu thông tin, lập trình, tính toán số liệu và sáng tạo nội dung chính xác, khách quan."""
-        persona = saved_persona if saved_persona else default_guest_persona
+- Nhiệm vụ: Học hỏi và phục vụ theo đúng phong cách riêng của {user_call}."""
+    persona = saved_persona if saved_persona else default_persona
 
     agent_mode = database.get_setting("agent_mode", "safe", client_id=cid)
     keys_pool = database.get_setting("gemini_api_keys_pool", "", client_id=cid)
@@ -2399,9 +2516,13 @@ def read_settings(request: Request):
         "has_api_key": bool(api_k or keys_pool),
         "is_using_master_key": False,
         "custom_persona": persona,
+        "user_call_name": user_call,
+        "ai_call_name": ai_call,
+        "ai_teaching_style": ai_teaching_style,
+        "ai_work_style": ai_work_style,
         "agent_mode": agent_mode,
         "client_id": cid,
-        "is_master": is_truong
+        "is_master": (cid == "master" and is_local)
     }
 
 @app.post("/api/settings")
@@ -2417,6 +2538,14 @@ def save_settings(data: dict, request: Request):
         database.set_setting("ollama_model", data["ollama_model"].strip() or "kini-ai", client_id=cid)
     if "custom_persona" in data:
         database.set_setting("custom_persona", data["custom_persona"].strip(), client_id=cid)
+    if "user_call_name" in data and data["user_call_name"].strip():
+        database.set_setting("user_call_name", data["user_call_name"].strip(), client_id=cid)
+    if "ai_call_name" in data and data["ai_call_name"].strip():
+        database.set_setting("ai_call_name", data["ai_call_name"].strip(), client_id=cid)
+    if "ai_teaching_style" in data:
+        database.set_setting("ai_teaching_style", data["ai_teaching_style"].strip(), client_id=cid)
+    if "ai_work_style" in data:
+        database.set_setting("ai_work_style", data["ai_work_style"].strip(), client_id=cid)
     if "agent_mode" in data:
         m = data["agent_mode"].strip().lower()
         if m in ["safe", "turbo"]:
