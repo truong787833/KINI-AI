@@ -4625,6 +4625,7 @@ async function initDeviceIdentity() {
                 const res = await fetch("/api/auth/logout", { method: "POST" });
                 if (res.ok) {
                     const data = await res.json();
+                    try { localStorage.removeItem("kini_user_profile_" + kiniClientId); } catch (_) {}
                     currentDeviceIdentity = data;
                     renderDeviceIdentityUI(data);
                     if (flyout) flyout.style.display = "none";
@@ -4681,13 +4682,21 @@ async function initDeviceIdentity() {
         });
     }
 
-    // Form Đăng nhập Gmail / Tài khoản riêng
+    // Form Đăng nhập Gmail / Tài khoản riêng (chỉ cần nhập Gmail là vào ngay)
     if (btnSubmitLogin) {
         btnSubmitLogin.addEventListener("click", async () => {
-            const name = document.getElementById("input-login-name")?.value.trim() || "Thành viên";
             const email = document.getElementById("input-login-email")?.value.trim() || "";
-            const callName = document.getElementById("input-login-call")?.value.trim() || "Bạn";
-            const aiCall = document.getElementById("select-login-ai-call")?.value || "Tôi";
+            let name = document.getElementById("input-login-name")?.value.trim() || "";
+            if (!email && !name) {
+                showToast("⚠️ Vui lòng nhập Gmail (ví dụ: tenban@gmail.com) để đăng nhập!", "warning");
+                return;
+            }
+            if (!name && email) {
+                const rawPrefix = email.split("@")[0].replace(/[._-]+/g, " ").trim();
+                name = rawPrefix ? rawPrefix.charAt(0).toUpperCase() + rawPrefix.slice(1) : "Thành viên";
+            }
+            const callName = document.getElementById("input-login-call")?.value.trim() || name;
+            const aiCall = document.getElementById("select-login-ai-call")?.value || "Em";
             const apiKey = document.getElementById("input-login-apikey")?.value.trim() || "";
 
             const isOwner = email.toLowerCase().includes("haitruong") || callName.toLowerCase().includes("trường");
@@ -4708,10 +4717,17 @@ async function initDeviceIdentity() {
                 if (res.ok) {
                     const data = await res.json();
                     currentDeviceIdentity = data;
+                    try {
+                        localStorage.setItem("kini_user_profile_" + kiniClientId, JSON.stringify(data));
+                        localStorage.setItem("kini_onboarded_" + kiniClientId, "1");
+                    } catch (_) {}
                     renderDeviceIdentityUI(data);
+                    if (typeof syncClientVaultToBrowser === "function") {
+                        syncClientVaultToBrowser();
+                    }
                     const modalAuth = document.getElementById("modal-auth-login");
                     if (modalAuth) modalAuth.style.display = "none";
-                    showToast(`✅ Đăng nhập thành công! Chào ${data.user_call_name || name}.`);
+                    showToast(`✅ Đã lưu & đăng nhập thành công! Chào ${data.user_call_name || name}.`);
                 }
             } catch (err) {
                 showToast("Lỗi đăng nhập: " + err.message, "error");
@@ -4740,21 +4756,48 @@ async function initDeviceIdentity() {
 }
 
 async function loadDeviceIdentity() {
+    let savedLocal = null;
+    try {
+        const rawLocal = localStorage.getItem("kini_user_profile_" + kiniClientId);
+        if (rawLocal) savedLocal = JSON.parse(rawLocal);
+    } catch (_) {}
+
     try {
         const res = await fetch("/api/device/identity");
         if (res.ok) {
-            const data = await res.json();
+            let data = await res.json();
+            if ((!data.is_logged_in && !data.user_email) && savedLocal && (savedLocal.is_logged_in || savedLocal.user_email)) {
+                // Tự động khôi phục hồ sơ người dùng từ trình duyệt lên server (chống mất khi Render restart)
+                data = savedLocal;
+                fetch("/api/auth/login", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        is_owner: !!savedLocal.is_owner,
+                        user_name: savedLocal.user_name || "Thành viên",
+                        user_email: savedLocal.user_email || "",
+                        user_call_name: savedLocal.user_call_name || savedLocal.user_name || "Bạn",
+                        ai_call_name: savedLocal.ai_call_name || "Em"
+                    })
+                }).catch(() => {});
+            } else if (data.is_logged_in && data.user_email) {
+                try { localStorage.setItem("kini_user_profile_" + kiniClientId, JSON.stringify(data)); } catch (_) {}
+            }
             currentDeviceIdentity = data;
             renderDeviceIdentityUI(data);
 
             // Nếu thiết bị mới hoàn toàn chưa từng cấu hình danh tính (và chưa có Web Vault trên trình duyệt)
             const hasLocalVault = localStorage.getItem("kini_onboarded_" + kiniClientId) === "1" || !!localStorage.getItem("kini_vault_" + kiniClientId);
-            if (!data.has_configured && !hasLocalVault) {
+            if (!data.has_configured && !hasLocalVault && !savedLocal) {
                 const modalOnboarding = document.getElementById("modal-onboarding-welcome");
                 if (modalOnboarding) modalOnboarding.style.display = "flex";
             }
         }
     } catch(err) {
+        if (savedLocal) {
+            currentDeviceIdentity = savedLocal;
+            renderDeviceIdentityUI(savedLocal);
+        }
         console.warn("Lỗi tải danh tính thiết bị:", err);
     }
 }
@@ -4999,7 +5042,9 @@ async function saveDeviceIdentityAPI(payload) {
         if (res.ok) {
             const data = await res.json();
             currentDeviceIdentity = data;
+            try { localStorage.setItem("kini_user_profile_" + kiniClientId, JSON.stringify(data)); } catch (_) {}
             renderDeviceIdentityUI(data);
+            if (typeof syncClientVaultToBrowser === "function") syncClientVaultToBrowser();
         }
     } catch(e) {
         console.error("Lỗi lưu danh tính thiết bị:", e);

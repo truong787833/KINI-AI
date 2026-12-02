@@ -1246,34 +1246,39 @@
             <div class="modal-body auth-login-body">
                 <div class="auth-form-fields">
                     <div class="form-group">
-                        <label>Họ và Tên:</label>
-                        <input type="text" id="input-login-name" class="form-input" placeholder="Ví dụ: Hoàng, Lan Anh, Minh Quân...">
+                        <label>Email Google (Gmail) của bạn:</label>
+                        <input type="email" id="input-login-email" class="form-input" placeholder="Nhập Gmail (ví dụ: minhquan@gmail.com)...">
                     </div>
                     <div class="form-group">
-                        <label>Địa chỉ Email (Gmail):</label>
-                        <input type="email" id="input-login-email" class="form-input" placeholder="Ví dụ: user@gmail.com">
-                    </div>
-                    <div class="form-group">
-                        <label>KINI AI nên gọi bạn là:</label>
-                        <input type="text" id="input-login-call" class="form-input" placeholder="Ví dụ: Bạn, Anh Hoàng, Chị Lan...">
-                    </div>
-                    <div class="form-group">
-                        <label>KINI AI nên tự xưng là:</label>
-                        <select id="select-login-ai-call" class="form-input">
-                            <option value="Em">Em (Thân mật, tôn trọng)</option>
-                            <option value="Tôi">Tôi (Lịch sự, khách quan)</option>
-                            <option value="KINI AI">KINI AI</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>Google Gemini API Key riêng:</label>
-                        <input type="password" id="input-login-apikey" class="form-input" placeholder="Dán mã API Key của bạn">
+                        <label>Google Gemini API Key (tùy chọn):</label>
+                        <input type="password" id="input-login-apikey" class="form-input" placeholder="Dán mã API Key (có thể bỏ qua nếu đã nhập)">
                         <div class="form-help" style="font-size:0.75rem; color:var(--text-muted); margin-top:4px;">
-                            🔑 Khóa API được lưu trữ cục bộ bảo mật trên thiết bị. Bạn có thể <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:var(--primary); text-decoration:underline;">lấy API Key miễn phí 100% tại Google AI Studio</a>.
+                            🔑 Khóa API được lưu bảo mật trên trình duyệt của bạn. <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:var(--primary); text-decoration:underline;">Lấy API Key miễn phí 100% tại Google AI Studio</a>.
                         </div>
                     </div>
-                    <button class="btn btn-primary" id="btn-submit-login" style="width: 100%; margin-top: 10px; padding: 10px 0;">
-                        <span>🚀</span> Đăng Nhập & Kích Hoạt
+                    <details style="margin: 6px 0 10px; border: 1px solid var(--border-color); border-radius: 10px; padding: 8px 12px; background: rgba(255,255,255,0.02);">
+                        <summary style="cursor: pointer; font-size: 0.82rem; color: var(--text-secondary); font-weight: 600;">⚙️ Tùy chỉnh tên & cách xưng hô (không bắt buộc)</summary>
+                        <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;">
+                            <div class="form-group" style="margin:0;">
+                                <label style="font-size:0.8rem;">Tên hiển thị:</label>
+                                <input type="text" id="input-login-name" class="form-input" placeholder="Tự lấy theo Gmail nếu để trống">
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label style="font-size:0.8rem;">KINI AI gọi bạn là:</label>
+                                <input type="text" id="input-login-call" class="form-input" placeholder="Ví dụ: Anh Nam, Chị Lan, Bạn...">
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label style="font-size:0.8rem;">KINI AI tự xưng là:</label>
+                                <select id="select-login-ai-call" class="form-input">
+                                    <option value="Em">Em (Thân mật, tôn trọng)</option>
+                                    <option value="Tôi">Tôi (Lịch sự, khách quan)</option>
+                                    <option value="KINI AI">KINI AI</option>
+                                </select>
+                            </div>
+                        </div>
+                    </details>
+                    <button class="btn btn-primary" id="btn-submit-login" style="width: 100%; margin-top: 6px; padding: 11px 0; font-weight: 700;">
+                        <span>🚀</span> Đăng Nhập Nhanh Bằng Google
                     </button>
                 </div>
             </div>
@@ -1480,6 +1485,6 @@
         </div>
     </div>
 
-    <script src="/static/app.js?v=20261201_2030"></script>
+    <script src="/static/app.js?v=20261202_1140"></script>
 </body>
 </html>
