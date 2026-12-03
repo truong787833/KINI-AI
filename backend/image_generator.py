@@ -16,28 +16,14 @@ os.makedirs(IMAGES_DIR, exist_ok=True)
 # Từ điển phong cách nghệ thuật
 STYLE_PROMPTS = {
     "realistic": "photorealistic, hyper-realistic, 8k resolution, highly detailed, dramatic studio lighting, masterpiece",
-    "3d": "3D render, Pixar style, Unreal Engine 5, smooth textures, vibrant colors, raytracing, cute 3D character, octane render",
+    "3d": "3D render, Pixar style, Unreal Engine 5, smooth textures, vibrant colors, raytracing, octane render",
     "cinematic": "cinematic shot, moody lighting, depth of field, 35mm photograph, IMAX quality, atmospheric, epic composition",
     "anime": "modern anime style, Makoto Shinkai style, vibrant colors, detailed line art, beautiful lighting, aesthetic",
     "cyberpunk": "cyberpunk style, neon lights, futuristic city, glowing neon cyan and purple, high tech, highly detailed",
     "oil": "classic oil painting, visible brushstrokes, textured canvas, artistic lighting, fine art masterpiece"
 }
 
-def clean_image_watermark(image_path: str):
-    """Tự động loại bỏ hoàn toàn watermark @pollinations.ai ở mép đáy của ảnh"""
-    try:
-        from PIL import Image
-        img = Image.open(image_path)
-        w, h = img.size
-        # Cắt bỏ 38 pixel chứa watermark ở mép đáy
-        cropped = img.crop((0, 0, w, h - 38))
-        # Khôi phục lại kích thước chuẩn bằng thuật toán Lanczos siêu mịn
-        restored = cropped.resize((w, h), Image.Resampling.LANCZOS)
-        restored.save(image_path, quality=95)
-    except Exception as e:
-        logger.warning(f"Không thể cắt watermark: {e}")
-
-def optimize_prompt_with_gemini(prompt: str, style: str = "realistic", api_key: str = "") -> str:
+def optimize_prompt_with_gemini(prompt: str, style: str = "realistic", api_key: str = "", client_id: str = "master") -> str:
     """
     Sử dụng Gemini AI để dịch và tối ưu hóa mô tả tiếng Việt thành Prompt tiếng Anh đỉnh cao,
     chuẩn xác đúng nội dung người dùng yêu cầu và am hiểu văn hóa Việt Nam.
@@ -53,8 +39,13 @@ def optimize_prompt_with_gemini(prompt: str, style: str = "realistic", api_key: 
                 "STRICTLY FORBIDDEN to generate the US flag or any other country's flag.\n"
             )
 
+        if any(k in p_low for k in ["biên phòng", "bộ đội", "tuần tra"]):
+            extra_rules += (
+                "- VIETNAMESE MILITARY / BORDER GUARD: 'bộ đội biên phòng' means adult Vietnamese Border Guard soldiers in dark olive-green military uniforms, peaked military caps with red-and-gold star insignia, patrolling on a naval patrol boat on the blue ocean sea (NEVER toddlers or children).\n"
+            )
+
         sys_prompt = (
-            "You are a world-class AI Image Prompt Engineer specializing in FLUX.1, Midjourney v6, and DALL-E 3.\n"
+            "You are a world-class AI Image Prompt Engineer specializing in Google Gemini Image Generation (Nano Banana / Imagen).\n"
             "Convert the user's request faithfully into ONE ultra-detailed, artistic English prompt paragraph.\n\n"
             "STRICT RULES:\n"
             "1. FAITHFULNESS: Follow ONLY what the user actually asked for! NEVER invent random children, babies, or unrelated characters unless the user explicitly asked for them.\n"
@@ -65,9 +56,12 @@ def optimize_prompt_with_gemini(prompt: str, style: str = "realistic", api_key: 
             "5. Output ONLY the final English prompt. No explanations, no markdown, no quotes."
         )
         res = gemini_client.ask_gemini(
-            messages=[{"role": "user", "content": f"Create a faithful, ultra-high quality FLUX.1 English prompt for: '{prompt}' (Art style: {style})"}],
+            messages=[{"role": "user", "content": f"Create a faithful, ultra-high quality English image prompt for: '{prompt}' (Art style: {style})"}],
             api_key=api_key,
-            system_instruction=sys_prompt
+            system_instruction=sys_prompt,
+            model_mode="hydrogen",
+            client_id=client_id,
+            thinking_level="low",
         )
         if res.get("success") and res.get("reply"):
             enhanced = res["reply"].strip().replace('"', '').replace('\n', ' ').strip()
@@ -82,20 +76,55 @@ def optimize_prompt_with_gemini(prompt: str, style: str = "realistic", api_key: 
     style_suffix = STYLE_PROMPTS.get(style, STYLE_PROMPTS["realistic"])
     return f"{prompt}, {style_suffix}"
 
-def _generate_with_gemini_native(english_prompt: str, clean_prompt: str, style: str, api_key: str) -> Optional[Dict[str, Any]]:
-    """Thử tạo ảnh gốc chuẩn Google Gemini (Nano Banana / Flash Image) bằng API Key của tài khoản."""
-    if not api_key:
-        return None
+def _save_image_bytes(img_bytes: bytes, ext: str = "png") -> tuple[str, str, int, int]:
+    """Lưu file ảnh ra đĩa và trả về (filename, file_path, width, height)."""
+    filename = f"kini_{int(time.time())}_{uuid.uuid4().hex[:8]}.{ext}"
+    file_path = os.path.join(IMAGES_DIR, filename)
+    with open(file_path, "wb") as f:
+        f.write(img_bytes)
+    w, h = 1024, 1024
+    try:
+        from PIL import Image
+        with Image.open(file_path) as im:
+            w, h = im.size
+    except Exception:
+        pass
+    return filename, file_path, w, h
+
+
+def _generate_with_gemini_native(
+    english_prompt: str,
+    clean_prompt: str,
+    style: str,
+    api_key: str,
+) -> tuple[Optional[Dict[str, Any]], str]:
+    """Tạo ảnh chính chủ Google Gemini Native Image (Nano Banana). Trả về (result_dict, error_message)."""
+    if not api_key or not api_key.strip():
+        return None, "Chưa cấu hình Google Gemini API Key."
+
     import base64
-    for img_model in ["gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"]:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{img_model}:generateContent?key={api_key}"
+    last_err = ""
+    gemini_image_models = [
+        "gemini-nano-banana-2.1",
+        "gemini-3.1-flash-image-preview",
+        "gemini-2.5-flash-image",
+    ]
+    for img_model in gemini_image_models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{img_model}:generateContent?key={api_key.strip()}"
         payload = {
             "contents": [{"parts": [{"text": english_prompt}]}],
             "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]}
         }
         try:
-            r = requests.post(url, json=payload, timeout=35)
+            r = requests.post(url, json=payload, timeout=45)
             if not r.ok:
+                err_msg = f"HTTP {r.status_code}"
+                try:
+                    err_msg = r.json().get("error", {}).get("message", err_msg)
+                except Exception:
+                    pass
+                last_err = f"{img_model}: {err_msg}"
+                logger.warning(f"Gemini Native Image ({img_model}) lỗi: {err_msg}")
                 continue
             data = r.json()
             for cand in data.get("candidates", []):
@@ -105,17 +134,7 @@ def _generate_with_gemini_native(english_prompt: str, clean_prompt: str, style: 
                         img_bytes = base64.b64decode(inline["data"])
                         mime = inline.get("mimeType") or inline.get("mime_type") or "image/png"
                         ext = "png" if "png" in mime else "jpg"
-                        filename = f"kini_{int(time.time())}_{uuid.uuid4().hex[:8]}.{ext}"
-                        file_path = os.path.join(IMAGES_DIR, filename)
-                        with open(file_path, "wb") as f:
-                            f.write(img_bytes)
-                        w, h = 1024, 1024
-                        try:
-                            from PIL import Image
-                            with Image.open(file_path) as im:
-                                w, h = im.size
-                        except Exception:
-                            pass
+                        filename, file_path, w, h = _save_image_bytes(img_bytes, ext=ext)
                         return {
                             "success": True,
                             "filename": filename,
@@ -124,122 +143,64 @@ def _generate_with_gemini_native(english_prompt: str, clean_prompt: str, style: 
                             "prompt": clean_prompt,
                             "optimized_prompt": english_prompt,
                             "style": style,
-                            "model_used": img_model,
+                            "model_used": f"Google Gemini ({img_model})",
                             "width": w,
                             "height": h
-                        }
+                        }, ""
+            last_err = f"{img_model}: Không trả về dữ liệu ảnh."
         except Exception as e:
-            logger.warning(f"Gemini Native Image ({img_model}) fallback: {e}")
-    return None
+            last_err = f"{img_model}: {e}"
+            logger.warning(f"Gemini Native Image ({img_model}) exception: {e}")
+    return None, last_err
 
-def generate_ai_image(
-    prompt: str, 
-    style: str = "realistic", 
-    width: int = 1024, 
-    height: int = 1024,
-    api_key: str = ""
-) -> Dict[str, Any]:
-    """
-    Tạo ảnh AI từ mô tả tiếng Việt hoặc tiếng Anh với bộ não tối ưu hóa Gemini.
-    Ưu tiên Google Gemini Native Image trước, tự động dự phòng FLUX.1 nếu cần.
-    """
-    clean_prompt = prompt.strip()
-    if not clean_prompt:
-        return {"success": False, "error": "Vui lòng nhập mô tả bức ảnh."}
 
-    # 1. Tối ưu hóa Prompt bằng Gemini
-    english_prompt = optimize_prompt_with_gemini(clean_prompt, style=style, api_key=api_key)
+def _generate_with_cloudflare(
+    english_prompt: str,
+    clean_prompt: str,
+    style: str,
+    cf_account_id: str,
+    cf_api_token: str,
+) -> tuple[Optional[Dict[str, Any]], str]:
+    """Động cơ dự phòng Cloudflare Workers AI (khi có Account ID & API Token)."""
+    acc = (cf_account_id or "").strip()
+    tok = (cf_api_token or "").strip()
+    if not acc or not tok:
+        return None, "Chưa cấu hình Cloudflare AI dự phòng."
 
-    # 1.5. Thử động cơ tạo ảnh chính chủ Google Gemini Native Image nếu có API Key
-    native_res = _generate_with_gemini_native(english_prompt, clean_prompt, style, api_key)
-    if native_res:
-        return native_res
-    
-    filename = f"kini_{int(time.time())}_{uuid.uuid4().hex[:8]}.jpg"
-    file_path = os.path.join(IMAGES_DIR, filename)
-
-    # 2. Thử lần lượt các Engine tạo ảnh chất lượng cao
-    models_to_try = ["flux", "turbo", "flux-realism", ""]
-    seed = random.randint(100000, 9999999)
-    encoded_prompt = urllib.parse.quote(english_prompt)
-
+    import base64
+    cf_model = "@cf/black-forest-labs/flux-1-schnell"
+    url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{cf_model}"
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+        "Authorization": f"Bearer {tok}",
+        "Content-Type": "application/json",
     }
-
-    last_error = ""
-    already_waited = False
-    for model in models_to_try:
-        if model:
-            api_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width={width}&height={height}&model={model}&seed={seed}&nologo=true"
-        else:
-            api_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width={width}&height={height}&seed={seed}&nologo=true"
-        try:
-            logger.info(f"Đang tạo ảnh với model: {model or 'default'}...")
-            res = requests.get(api_url, headers=headers, timeout=28)
-            if res.status_code == 200 and len(res.content) > 1000:
-                with open(file_path, "wb") as f:
-                    f.write(res.content)
-                clean_image_watermark(file_path)
-                
-                return {
-                    "success": True,
-                    "filename": filename,
-                    "file_path": file_path,
-                    "image_url": f"/api/images/{filename}",
-                    "prompt": clean_prompt,
-                    "optimized_prompt": english_prompt,
-                    "style": style,
-                    "model_used": model or "flux",
-                    "width": width,
-                    "height": height
-                }
-            elif res.status_code == 402 or res.status_code == 503 or res.status_code == 429:
-                m = re.search(r'Retry after (\d+)s', res.text)
-                if m:
-                    wait_sec = int(m.group(1))
-                    if not already_waited and wait_sec <= 45:
-                        already_waited = True
-                        logger.info(f"Đang chờ giãn cách {wait_sec}s để tạo ảnh chất lượng cao...")
-                        time.sleep(wait_sec + 1)
-                        try:
-                            retry_res = requests.get(api_url, headers=headers, timeout=28)
-                            if retry_res.status_code == 200 and len(retry_res.content) > 1000:
-                                with open(file_path, "wb") as f:
-                                    f.write(retry_res.content)
-                                clean_image_watermark(file_path)
-                                return {
-                                    "success": True,
-                                    "filename": filename,
-                                    "file_path": file_path,
-                                    "image_url": f"/api/images/{filename}",
-                                    "prompt": clean_prompt,
-                                    "optimized_prompt": english_prompt,
-                                    "style": style,
-                                    "model_used": model or "flux",
-                                    "width": width,
-                                    "height": height
-                                }
-                        except Exception:
-                            pass
-                    last_error = f"Giới hạn giãn cách miễn phí (Vui lòng chờ {wait_sec} giây)"
-                    if res.status_code == 402:
-                        break
-                else:
-                    last_error = f"Model {model or 'default'} đang bận ({res.status_code})"
-                continue
-        except Exception as e:
-            last_error = str(e)
-            continue
-
-    # Fallback cuối cùng: Thử gọi không chỉ định model
     try:
-        fallback_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width={width}&height={height}&seed={seed}&nologo=true"
-        res = requests.get(fallback_url, headers=headers, timeout=30)
-        if res.status_code == 200 and len(res.content) > 1000:
-            with open(file_path, "wb") as f:
-                f.write(res.content)
-            clean_image_watermark(file_path)
+        r = requests.post(url, headers=headers, json={"prompt": english_prompt}, timeout=45)
+        if not r.ok:
+            err_msg = f"HTTP {r.status_code}"
+            try:
+                errs = r.json().get("errors") or []
+                if errs:
+                    err_msg = errs[0].get("message", err_msg)
+            except Exception:
+                pass
+            return None, f"Cloudflare AI: {err_msg}"
+
+        content_type = (r.headers.get("Content-Type") or "").lower()
+        img_bytes = None
+        ext = "png"
+        if "application/json" in content_type:
+            data = r.json()
+            b64_img = (data.get("result") or {}).get("image")
+            if b64_img:
+                img_bytes = base64.b64decode(b64_img)
+                ext = "jpg"
+        elif r.content and len(r.content) > 1000:
+            img_bytes = r.content
+            ext = "png" if "png" in content_type else "jpg"
+
+        if img_bytes:
+            filename, file_path, w, h = _save_image_bytes(img_bytes, ext=ext)
             return {
                 "success": True,
                 "filename": filename,
@@ -248,14 +209,78 @@ def generate_ai_image(
                 "prompt": clean_prompt,
                 "optimized_prompt": english_prompt,
                 "style": style,
-                "model_used": "default",
-                "width": width,
-                "height": height
-            }
+                "model_used": "Cloudflare AI (Dự phòng)",
+                "width": w,
+                "height": h
+            }, ""
+        return None, "Cloudflare AI không trả về dữ liệu ảnh hợp lệ."
     except Exception as e:
-        last_error = str(e)
+        return None, f"Cloudflare AI: {e}"
+
+
+def generate_ai_image(
+    prompt: str,
+    style: str = "realistic",
+    width: int = 1024,
+    height: int = 1024,
+    api_key: str = "",
+    cf_account_id: str = "",
+    cf_api_token: str = "",
+    image_engine: str = "auto",
+    client_id: str = "master",
+) -> Dict[str, Any]:
+    """
+    Tạo ảnh AI từ mô tả tiếng Việt hoặc tiếng Anh.
+    Mặc định ưu tiên Google Gemini Native Image (Nano Banana) và dự phòng Cloudflare Workers AI.
+    Đã loại bỏ hoàn toàn Pollinations / FLUX.1 miễn phí kém chất lượng.
+    """
+    clean_prompt = prompt.strip()
+    if not clean_prompt:
+        return {"success": False, "error": "Vui lòng nhập mô tả bức ảnh."}
+
+    # Tự lấy cấu hình Cloudflare dự phòng từ database nếu chưa truyền vào
+    if not cf_account_id or not cf_api_token:
+        try:
+            from . import database
+            cf_account_id = cf_account_id or database.get_setting("cf_account_id", "", client_id="master") or os.environ.get("CF_ACCOUNT_ID", "")
+            cf_api_token = cf_api_token or database.get_setting("cf_api_token", "", client_id="master") or os.environ.get("CF_API_TOKEN", "")
+        except Exception:
+            pass
+
+    # 1. Tối ưu hóa Prompt bằng Gemini
+    english_prompt = optimize_prompt_with_gemini(clean_prompt, style=style, api_key=api_key, client_id=client_id)
+
+    gemini_err = ""
+    cf_err = ""
+
+    # Nếu người dùng chọn ưu tiên Cloudflare trước
+    if image_engine == "cloudflare":
+        cf_res, cf_err = _generate_with_cloudflare(english_prompt, clean_prompt, style, cf_account_id, cf_api_token)
+        if cf_res:
+            return cf_res
+        native_res, gemini_err = _generate_with_gemini_native(english_prompt, clean_prompt, style, api_key)
+        if native_res:
+            return native_res
+    else:
+        # Mặc định: Ưu tiên Google Gemini Native Image trước
+        native_res, gemini_err = _generate_with_gemini_native(english_prompt, clean_prompt, style, api_key)
+        if native_res:
+            return native_res
+        # Dự phòng bằng Cloudflare Workers AI nếu có cấu hình
+        if cf_account_id and cf_api_token:
+            cf_res, cf_err = _generate_with_cloudflare(english_prompt, clean_prompt, style, cf_account_id, cf_api_token)
+            if cf_res:
+                return cf_res
+
+    details = []
+    if gemini_err:
+        details.append(f"Gemini: {gemini_err}")
+    if cf_err:
+        details.append(cf_err)
+    elif not (cf_account_id and cf_api_token):
+        details.append("Chưa cấu hình Cloudflare AI dự phòng trong Cài Đặt & API Key")
 
     return {
         "success": False,
-        "error": f"Không thể tạo ảnh lúc này ({last_error}). Vui lòng thử lại sau vài giây."
+        "error": "Không thể tạo ảnh (" + " | ".join(details) + "). Vui lòng kiểm tra Gemini API Key hoặc thêm Cloudflare AI dự phòng trong mục Cài Đặt."
     }

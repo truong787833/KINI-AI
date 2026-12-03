@@ -543,7 +543,7 @@ async def chat_with_kini(
                 "model_used": "KINI 3D Image Engine"
             }
 
-    # 2.4. TẠO ẢNH AI TỰ ĐỘNG BẰNG FLUX.1 / GEMINI PROMPT ENGINE
+    # 2.4. TẠO ẢNH AI TỰ ĐỘNG BẰNG GOOGLE GEMINI / CLOUDFLARE DỰ PHÒNG
     if is_img_req:
         clean_prompt = gemini_client.clean_image_prompt(message, history=_recent_hist_img)
         # Nếu câu lệnh là sửa đổi/biến thể mà có bối cảnh trước đó (ví dụ 'ChipChip Mây & Gạo')
@@ -574,8 +574,14 @@ async def chat_with_kini(
         elif any(k in low_p for k in ["sơn dầu", "tranh vẽ", "oil", "watercolor", "màu nước"]):
             detected_style = "oil"
 
-        # Sử dụng Engine tạo ảnh tối ưu hóa bằng Gemini
-        img_result = image_generator.generate_ai_image(clean_prompt, style=detected_style, api_key=api_key)
+        # Sử dụng Engine tạo ảnh Google Gemini (dự phòng Cloudflare AI)
+        cf_acc = database.get_setting("cf_account_id", "", client_id=cid) or database.get_setting("cf_account_id", os.environ.get("CF_ACCOUNT_ID", ""), client_id="master")
+        cf_tok = database.get_setting("cf_api_token", "", client_id=cid) or database.get_setting("cf_api_token", os.environ.get("CF_API_TOKEN", ""), client_id="master")
+        img_eng = database.get_setting("image_engine", "auto", client_id=cid) or "auto"
+        img_result = image_generator.generate_ai_image(
+            clean_prompt, style=detected_style, api_key=api_key,
+            cf_account_id=cf_acc, cf_api_token=cf_tok, image_engine=img_eng, client_id=cid
+        )
         if img_result.get("success"):
             generated_img_url = img_result["image_url"]
             database.add_gallery_item(
@@ -587,11 +593,12 @@ async def chat_with_kini(
                 height=img_result.get("height", 1024),
                 client_id=cid
             )
+            engine_label = img_result.get("model_used", "Google Gemini Image")
             assistant_reply = (
                 f"🎨 **Tác phẩm đã hoàn thành:** ✨\n\n"
                 f"- 📝 **Chủ đề:** *\"{clean_prompt}\"*\n"
                 f"- 🎭 **Phong cách:** *{detected_style.upper()}*\n"
-                f"- ⚡ **Động cơ AI:** *FLUX.1 Pro Ultra HD*\n\n"
+                f"- ⚡ **Động cơ AI:** *{engine_label}*\n\n"
                 f"Bấm vào ảnh để phóng to hoặc tải ảnh HD về máy!"
             )
             database.add_message(conv_id, "assistant", assistant_reply, image_url=generated_img_url, client_id=cid)
@@ -600,7 +607,7 @@ async def chat_with_kini(
                 "reply": assistant_reply,
                 "image_url": generated_img_url,
                 "is_image_generated": True,
-                "model_used": "FLUX.1 AI Engine"
+                "model_used": engine_label
             }
         else:
             fail_reply = f"⚠️ Hệ thống tạo ảnh đang bận tạm thời: {img_result.get('error', 'Không phản hồi')}. Vui lòng bấm gửi lại!"
@@ -1091,7 +1098,13 @@ async def chat_with_kini_stream(
         elif any(k in low_p for k in ["sơn dầu", "tranh vẽ", "oil", "watercolor", "màu nước"]):
             detected_style = "oil"
 
-        img_result = image_generator.generate_ai_image(clean_prompt, style=detected_style, api_key=api_key)
+        cf_acc = database.get_setting("cf_account_id", "", client_id=cid) or database.get_setting("cf_account_id", os.environ.get("CF_ACCOUNT_ID", ""), client_id="master")
+        cf_tok = database.get_setting("cf_api_token", "", client_id=cid) or database.get_setting("cf_api_token", os.environ.get("CF_API_TOKEN", ""), client_id="master")
+        img_eng = database.get_setting("image_engine", "auto", client_id=cid) or "auto"
+        img_result = image_generator.generate_ai_image(
+            clean_prompt, style=detected_style, api_key=api_key,
+            cf_account_id=cf_acc, cf_api_token=cf_tok, image_engine=img_eng, client_id=cid
+        )
         if img_result.get("success"):
             gen_url = img_result["image_url"]
             database.add_gallery_item(
@@ -1103,7 +1116,7 @@ async def chat_with_kini_stream(
                 height=img_result.get("height", 1024),
                 client_id=cid
             )
-            engine_label = img_result.get("model_used", "FLUX.1")
+            engine_label = img_result.get("model_used", "Google Gemini Image")
             reply = (
                 f"🎨 **Tác phẩm của bạn đã hoàn thành:** ✨\n\n"
                 f"- 📝 **Chủ đề:** *\"{message.strip()}\"*\n"
@@ -1114,13 +1127,13 @@ async def chat_with_kini_stream(
             database.add_message(conv_id, "assistant", reply, image_url=gen_url, client_id=cid)
             async def event_generator():
                 yield f"data: {json.dumps({'type': 'chunk', 'text': reply})}\n\n"
-                yield f"data: {json.dumps({'type': 'done', 'reply': reply, 'image_url': gen_url, 'is_image_generated': True, 'model_used': 'FLUX.1 AI Engine'})}\n\n"
+                yield f"data: {json.dumps({'type': 'done', 'reply': reply, 'image_url': gen_url, 'is_image_generated': True, 'model_used': engine_label})}\n\n"
             return StreamingResponse(event_generator(), media_type="text/event-stream")
         else:
             if cid == "master":
-                fail_reply = f"⚠️ Dạ thưa anh Trường, hệ thống vẽ ảnh FLUX.1 đang bận tạm thời: {img_result.get('error', 'Không phản hồi')}. Anh vui lòng thử bấm gửi lại giúp em nhé!"
+                fail_reply = f"⚠️ Dạ thưa anh Trường, hệ thống vẽ ảnh chưa tạo được: {img_result.get('error', 'Không phản hồi')}. Anh vui lòng kiểm tra lại API Key hoặc thử gửi lại giúp em nhé!"
             else:
-                fail_reply = f"⚠️ Hệ thống tạo ảnh đang bận tạm thời: {img_result.get('error', 'Không phản hồi')}. Bạn vui lòng bấm gửi lại nhé!"
+                fail_reply = f"⚠️ Hệ thống tạo ảnh chưa tạo được: {img_result.get('error', 'Không phản hồi')}. Bạn vui lòng kiểm tra API Key hoặc bấm gửi lại nhé!"
             database.add_message(conv_id, "assistant", fail_reply, client_id=cid)
             async def event_generator():
                 yield f"data: {json.dumps({'type': 'chunk', 'text': fail_reply})}\n\n"
@@ -1545,11 +1558,17 @@ def create_image(data: dict, request: Request):
     height = int(data.get("height", 1024))
     conv_id = data.get("conv_id")
     api_key = database.get_setting("gemini_api_key", "", client_id=cid) or database.get_setting("gemini_api_key", os.environ.get("GEMINI_API_KEY", ""), client_id="master")
+    cf_acc = database.get_setting("cf_account_id", "", client_id=cid) or database.get_setting("cf_account_id", os.environ.get("CF_ACCOUNT_ID", ""), client_id="master")
+    cf_tok = database.get_setting("cf_api_token", "", client_id=cid) or database.get_setting("cf_api_token", os.environ.get("CF_API_TOKEN", ""), client_id="master")
+    img_eng = data.get("image_engine") or database.get_setting("image_engine", "auto", client_id=cid) or "auto"
 
     if not prompt:
         raise HTTPException(status_code=400, detail="Vui lòng nhập mô tả bức ảnh bạn muốn vẽ.")
 
-    result = image_generator.generate_ai_image(prompt, style=style, width=width, height=height, api_key=api_key)
+    result = image_generator.generate_ai_image(
+        prompt, style=style, width=width, height=height, api_key=api_key,
+        cf_account_id=cf_acc, cf_api_token=cf_tok, image_engine=img_eng
+    )
     if result["success"]:
         item_id = database.add_gallery_item(
             prompt=result["prompt"],
@@ -1783,8 +1802,8 @@ def remove_rag_document(doc_id: int, request: Request):
 def export_client_vault(request: Request):
     cid = get_request_client_id(request)
     keys_to_save = [
-        "gemini_api_key", "gemini_api_keys_pool", "custom_persona",
-        "ollama_enabled", "ollama_model", "user_call_name", "ai_call_name",
+        "gemini_api_key", "gemini_api_keys_pool", "cf_account_id", "cf_api_token", "image_engine",
+        "custom_persona", "ollama_enabled", "ollama_model", "user_call_name", "ai_call_name",
         "user_name", "user_email", "is_owner",
     ]
     settings_snap = {}
@@ -1830,8 +1849,8 @@ def restore_client_vault(payload: dict, request: Request):
 
     settings_snap = payload.get("settings") or {}
     allowed_keys = {
-        "gemini_api_key", "gemini_api_keys_pool", "custom_persona",
-        "ollama_enabled", "ollama_model", "user_call_name", "ai_call_name",
+        "gemini_api_key", "gemini_api_keys_pool", "cf_account_id", "cf_api_token", "image_engine",
+        "custom_persona", "ollama_enabled", "ollama_model", "user_call_name", "ai_call_name",
         "user_name", "user_email", "is_owner",
     }
     for k, v in settings_snap.items():
@@ -2543,11 +2562,17 @@ def read_settings(request: Request):
 
     agent_mode = database.get_setting("agent_mode", "safe", client_id=cid)
     keys_pool = database.get_setting("gemini_api_keys_pool", "", client_id=cid)
+    cf_account_id = database.get_setting("cf_account_id", "", client_id=cid)
+    cf_api_token = database.get_setting("cf_api_token", "", client_id=cid)
+    image_engine = database.get_setting("image_engine", "auto", client_id=cid) or "auto"
     ollama_enabled = database.get_setting("ollama_enabled", "0", client_id=cid)
     ollama_model = database.get_setting("ollama_model", "kini-ai", client_id=cid)
     return {
         "gemini_api_key": api_k,
         "gemini_api_keys_pool": keys_pool,
+        "cf_account_id": cf_account_id,
+        "cf_api_token": cf_api_token,
+        "image_engine": image_engine,
         "ollama_enabled": ollama_enabled,
         "ollama_model": ollama_model,
         "has_api_key": bool(api_k or keys_pool),
@@ -2569,6 +2594,13 @@ def save_settings(data: dict, request: Request):
         database.set_setting("gemini_api_key", data["gemini_api_key"].strip(), client_id=cid)
     if "gemini_api_keys_pool" in data:
         database.set_setting("gemini_api_keys_pool", data["gemini_api_keys_pool"].strip(), client_id=cid)
+    if "cf_account_id" in data:
+        database.set_setting("cf_account_id", data["cf_account_id"].strip(), client_id=cid)
+    if "cf_api_token" in data:
+        database.set_setting("cf_api_token", data["cf_api_token"].strip(), client_id=cid)
+    if "image_engine" in data:
+        eng = data["image_engine"].strip().lower()
+        database.set_setting("image_engine", eng if eng in ["auto", "cloudflare"] else "auto", client_id=cid)
     if "ollama_enabled" in data:
         database.set_setting("ollama_enabled", "1" if str(data["ollama_enabled"]) in ("1", "true", "True") else "0", client_id=cid)
     if "ollama_model" in data:
