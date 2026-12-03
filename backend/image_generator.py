@@ -41,7 +41,10 @@ def optimize_prompt_with_gemini(prompt: str, style: str = "realistic", api_key: 
 
         if any(k in p_low for k in ["biên phòng", "bộ đội", "tuần tra"]):
             extra_rules += (
-                "- VIETNAMESE MILITARY / BORDER GUARD: 'bộ đội biên phòng' means adult Vietnamese Border Guard soldiers in dark olive-green military uniforms, peaked military caps with red-and-gold star insignia, patrolling on a naval patrol boat on the blue ocean sea (NEVER toddlers or children).\n"
+                "- VIETNAMESE BORDER GUARD UNIFORM (CRITICAL VISUAL ACCURACY): Adult Vietnamese Border Guard soldiers wearing **deep forest-green (emerald dark green) military uniforms** (NEVER brown/tan/Soviet style): "
+                "dark forest-green peaked kepi cap with a **distinct bright green horizontal band**, **golden-yellow cap cord**, black visor with gold trim, and a **circular red-and-gold star military emblem framed by golden pine/laurel branches**; "
+                "deep forest-green shirt with **green shoulder epaulets edged in red piping with gold stars**, brass gold buttons, a **small blue rectangular chest nameplate** on the right chest, and a **colorful winged Border Guard emblem** on the left chest; "
+                "realistic Vietnamese adult facial features, friendly determined expression. If patrolling at sea, place them on a modern coastal patrol boat on blue ocean waves.\n"
             )
 
         sys_prompt = (
