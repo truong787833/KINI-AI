@@ -55,26 +55,39 @@ def optimize_prompt_with_gemini(prompt: str, style: str = "realistic", api_key: 
             "4. REALISTIC PHOTOGRAPHY (if requested): Hyper-realistic 8K DSLR photograph, natural lighting, sharp focus, dramatic composition, no AI artifacts.\n"
             "5. Output ONLY the final English prompt. No explanations, no markdown, no quotes."
         )
-        res = gemini_client.ask_gemini(
-            messages=[{"role": "user", "content": f"Create a faithful, ultra-high quality English image prompt for: '{prompt}' (Art style: {style})"}],
-            api_key=api_key,
-            system_instruction=sys_prompt,
-            model_mode="hydrogen",
-            client_id=client_id,
-            thinking_level="low",
-        )
-        if res.get("success") and res.get("reply"):
-            enhanced = res["reply"].strip().replace('"', '').replace('\n', ' ').strip()
-            if enhanced.startswith("Prompt:"):
-                enhanced = enhanced[7:].strip()
-            logger.info(f"Prompt tối ưu từ Gemini: {enhanced[:150]}...")
-            return enhanced
+        for m_mode in ["hydrogen", "flash", "flash-3.5"]:
+            res = gemini_client.ask_gemini(
+                messages=[{"role": "user", "content": f"Create a faithful, ultra-high quality English image prompt for: '{prompt}' (Art style: {style})"}],
+                api_key=api_key,
+                system_instruction=sys_prompt,
+                model_mode=m_mode,
+                client_id=client_id,
+                thinking_level="low",
+            )
+            if res.get("success") and res.get("reply"):
+                enhanced = res["reply"].strip().replace('"', '').replace('\n', ' ').strip()
+                if enhanced.startswith("Prompt:"):
+                    enhanced = enhanced[7:].strip()
+                logger.info(f"Prompt tối ưu từ Gemini ({m_mode}): {enhanced[:150]}...")
+                return enhanced
     except Exception as e:
         logger.warning(f"Không thể tối ưu prompt qua Gemini: {e}")
 
-    # Fallback nếu không gọi được Gemini
+    # Fallback dịch sang tiếng Anh qua Google Translate miễn phí để flux-1-schnell luôn hiểu đúng nghĩa
+    translated = prompt
+    try:
+        tr = requests.get(
+            "https://translate.googleapis.com/translate_a/single",
+            params={"client": "gtx", "sl": "vi", "tl": "en", "dt": "t", "q": prompt},
+            timeout=8,
+        )
+        if tr.ok:
+            parts_tr = tr.json()[0]
+            translated = "".join(seg[0] for seg in parts_tr if seg and seg[0]).strip() or prompt
+    except Exception:
+        pass
     style_suffix = STYLE_PROMPTS.get(style, STYLE_PROMPTS["realistic"])
-    return f"{prompt}, {style_suffix}"
+    return f"{translated}, {style_suffix}"
 
 def _save_image_bytes(img_bytes: bytes, ext: str = "png") -> tuple[str, str, int, int]:
     """Lưu file ảnh ra đĩa và trả về (filename, file_path, width, height)."""
