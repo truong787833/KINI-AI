@@ -291,20 +291,27 @@ function initNavigationAndModals() {
             });
         }
 
-        // Khôi phục model đã chọn từ localStorage
-        const savedModel = localStorage.getItem("kini_selected_model");
-        if (savedModel) {
-            const targetOpt = document.querySelector(`.model-option[data-model="${savedModel}"]`);
-            if (targetOpt) {
-                document.querySelectorAll(".model-option").forEach(o => o.classList.remove("active"));
-                targetOpt.classList.add("active");
-                if (modelLabel) {
-                    if (savedModel === "flash-3.5") modelLabel.textContent = "Gemini 3.5 Flash";
-                    else if (savedModel === "flash-3.8") modelLabel.textContent = "Gemini 3.8 Flash";
-                    else if (savedModel === "pro") modelLabel.textContent = "Gemini Pro";
-                    else modelLabel.textContent = "Gemini 3.1 Flash Lite";
-                }
-            }
+        const MODEL_DISPLAY_NAMES = {
+            "hydrogen": "Gemini 4 Hydrogen",
+            "flash": "Gemini 3.1 Flash Lite",
+            "flash-3.5": "Gemini 3.5 Flash"
+        };
+        const MOBILE_MODEL_NAMES = {
+            "hydrogen": "4 Hydrogen",
+            "flash": "3.1 Flash Lite",
+            "flash-3.5": "3.5 Flash"
+        };
+
+        // Khôi phục model đã chọn từ localStorage (mặc định: Gemini 4 Hydrogen)
+        const savedModel = localStorage.getItem("kini_selected_model") || "hydrogen";
+        const targetOpt = document.querySelector(`.model-option[data-model="${savedModel}"]`) || document.querySelector('.model-option[data-model="hydrogen"]');
+        if (targetOpt) {
+            const activeKey = targetOpt.dataset.model;
+            localStorage.setItem("kini_selected_model", activeKey);
+            document.querySelectorAll(".model-option").forEach(o => o.classList.remove("active"));
+            targetOpt.classList.add("active");
+            if (modelLabel) modelLabel.textContent = MODEL_DISPLAY_NAMES[activeKey] || "Gemini 4 Hydrogen";
+            if (mobileModelLabel) mobileModelLabel.textContent = MOBILE_MODEL_NAMES[activeKey] || "4 Hydrogen";
         }
 
         document.querySelectorAll(".model-option").forEach(opt => {
@@ -314,21 +321,11 @@ function initNavigationAndModals() {
                 opt.classList.add("active");
                 const m = opt.dataset.model;
                 localStorage.setItem("kini_selected_model", m);
-                
-                let selectedName = "Gemini 3.5 Flash";
-                if (m === "flash-3.5") selectedName = "Gemini 3.5 Flash";
-                else if (m === "flash-3.8") selectedName = "Gemini 3.8 Flash";
-                else if (m === "pro") selectedName = "Gemini Pro";
-                else selectedName = "Gemini 3.1 Flash Lite";
 
+                const selectedName = MODEL_DISPLAY_NAMES[m] || "Gemini 4 Hydrogen";
                 if (modelLabel) modelLabel.textContent = selectedName;
-                if (mobileModelLabel) {
-                    if (m === "flash-3.5") mobileModelLabel.textContent = "KINI 3.5 Flash";
-                    else if (m === "flash-3.8") mobileModelLabel.textContent = "KINI 3.8 Flash";
-                    else if (m === "pro") mobileModelLabel.textContent = "KINI Pro";
-                    else mobileModelLabel.textContent = "KINI Flash Lite";
-                }
-                
+                if (mobileModelLabel) mobileModelLabel.textContent = MOBILE_MODEL_NAMES[m] || "4 Hydrogen";
+
                 showToast("⚡ Đã chuyển sang mô hình: " + selectedName);
                 modelDropdown.classList.remove("show");
             });
@@ -875,7 +872,7 @@ async function sendMessage() {
         const formData = new FormData();
         formData.append("conv_id", currentConvId);
         formData.append("message", message);
-        formData.append("model_mode", document.querySelector(".model-option.active")?.dataset.model || "flash");
+        formData.append("model_mode", document.querySelector(".model-option.active")?.dataset.model || "hydrogen");
         formData.append("agent_mode", currentAgentMode);
         formData.append("platform", isDesktopApp ? "desktop" : "web");
         
@@ -1377,7 +1374,7 @@ async function confirmAndRunAgent(taskPrompt) {
         formData.append("message", "Chấp nhận thực thi: " + taskPrompt);
         formData.append("confirm_agent", "yes");
         formData.append("task_prompt", taskPrompt);
-        formData.append("model_mode", document.querySelector(".model-option.active")?.dataset.model || "flash");
+        formData.append("model_mode", document.querySelector(".model-option.active")?.dataset.model || "hydrogen");
         formData.append("agent_mode", currentAgentMode);
         formData.append("platform", isDesktopApp ? "desktop" : "web");
 
