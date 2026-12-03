@@ -580,7 +580,8 @@ async def chat_with_kini(
         img_eng = database.get_setting("image_engine", "auto", client_id=cid) or "auto"
         img_result = image_generator.generate_ai_image(
             clean_prompt, style=detected_style, api_key=api_key,
-            cf_account_id=cf_acc, cf_api_token=cf_tok, image_engine=img_eng, client_id=cid
+            cf_account_id=cf_acc, cf_api_token=cf_tok, image_engine=img_eng, client_id=cid,
+            ref_image_b64=image_base64, ref_image_mime=image_mime
         )
         if img_result.get("success"):
             generated_img_url = img_result["image_url"]
@@ -1103,7 +1104,8 @@ async def chat_with_kini_stream(
         img_eng = database.get_setting("image_engine", "auto", client_id=cid) or "auto"
         img_result = image_generator.generate_ai_image(
             clean_prompt, style=detected_style, api_key=api_key,
-            cf_account_id=cf_acc, cf_api_token=cf_tok, image_engine=img_eng, client_id=cid
+            cf_account_id=cf_acc, cf_api_token=cf_tok, image_engine=img_eng, client_id=cid,
+            ref_image_b64=image_base64, ref_image_mime=image_mime
         )
         if img_result.get("success"):
             gen_url = img_result["image_url"]

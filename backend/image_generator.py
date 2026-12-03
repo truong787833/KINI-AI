@@ -113,6 +113,8 @@ def _generate_with_gemini_native(
     clean_prompt: str,
     style: str,
     api_key: str,
+    ref_image_b64: Optional[str] = None,
+    ref_image_mime: str = "image/jpeg",
 ) -> tuple[Optional[Dict[str, Any]], str]:
     """Tạo ảnh chính chủ Google Gemini Native Image (Nano Banana). Trả về (result_dict, error_message)."""
     if not api_key or not api_key.strip():
@@ -127,8 +129,11 @@ def _generate_with_gemini_native(
     ]
     for img_model in gemini_image_models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{img_model}:generateContent?key={api_key.strip()}"
+        req_parts = [{"text": english_prompt}]
+        if ref_image_b64:
+            req_parts.append({"inlineData": {"mimeType": ref_image_mime, "data": ref_image_b64}})
         payload = {
-            "contents": [{"parts": [{"text": english_prompt}]}],
+            "contents": [{"parts": req_parts}],
             "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]}
         }
         try:
@@ -244,6 +249,8 @@ def generate_ai_image(
     cf_api_token: str = "",
     image_engine: str = "auto",
     client_id: str = "master",
+    ref_image_b64: Optional[str] = None,
+    ref_image_mime: str = "image/jpeg",
 ) -> Dict[str, Any]:
     """
     Tạo ảnh AI từ mô tả tiếng Việt hoặc tiếng Anh.
@@ -274,12 +281,18 @@ def generate_ai_image(
         cf_res, cf_err = _generate_with_cloudflare(english_prompt, clean_prompt, style, cf_account_id, cf_api_token)
         if cf_res:
             return cf_res
-        native_res, gemini_err = _generate_with_gemini_native(english_prompt, clean_prompt, style, api_key)
+        native_res, gemini_err = _generate_with_gemini_native(
+            english_prompt, clean_prompt, style, api_key,
+            ref_image_b64=ref_image_b64, ref_image_mime=ref_image_mime
+        )
         if native_res:
             return native_res
     else:
         # Mặc định: Ưu tiên Google Gemini Native Image trước
-        native_res, gemini_err = _generate_with_gemini_native(english_prompt, clean_prompt, style, api_key)
+        native_res, gemini_err = _generate_with_gemini_native(
+            english_prompt, clean_prompt, style, api_key,
+            ref_image_b64=ref_image_b64, ref_image_mime=ref_image_mime
+        )
         if native_res:
             return native_res
         # Dự phòng bằng Cloudflare Workers AI nếu có cấu hình
