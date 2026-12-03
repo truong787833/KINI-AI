@@ -439,9 +439,10 @@ def ask_gemini(
     system_instruction: Optional[str] = None,
     image_base64: Optional[str] = None,
     image_mime: str = "image/jpeg",
-    model_mode: str = "flash",
+    model_mode: str = "hydrogen",
     client_id: str = "master",
-    extra_images: Optional[List[Dict[str, str]]] = None
+    extra_images: Optional[List[Dict[str, str]]] = None,
+    thinking_level: str = "low"
 ) -> Dict[str, Any]:
     """
     Gửi câu hỏi / hội thoại tới Google Gemini API với nhiệt độ thấp (0.15) để đảm bảo độ chuẩn xác tối đa.
@@ -508,17 +509,23 @@ def ask_gemini(
 
     # Lựa chọn danh sách mô hình dựa trên model_mode
     models_to_try = _get_models_for_mode(model_mode)
+    t_lvl = thinking_level if thinking_level in ("low", "medium", "high") else "low"
+    if any("gemini-4" in m for m in models_to_try):
+        payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": t_lvl}
     
     last_error = ""
     for model_name in models_to_try:
         for active_key in key_pool:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={active_key}"
             try:
-                req_timeout = (10, 60)
+                req_timeout = (10, 45)
                 res = requests.post(url, json=payload, timeout=req_timeout)
                 if res.status_code == 200:
                     data = res.json()
-                    text = data["candidates"][0]["content"]["parts"][0]["text"]
+                    parts_out = data["candidates"][0]["content"]["parts"]
+                    text = "".join(p.get("text", "") for p in parts_out if not p.get("thought"))
+                    if not text and parts_out:
+                        text = parts_out[-1].get("text", "")
                     
                     # Ghi nhận Quota & Token thực tế từ Google
                     try:
@@ -572,9 +579,10 @@ def ask_gemini_stream(
     image_base64: Optional[str] = None,
     image_mime: str = "image/jpeg",
     system_instruction: Optional[str] = None,
-    model_mode: str = "flash",
+    model_mode: str = "hydrogen",
     client_id: str = "master",
-    extra_images: Optional[List[Dict[str, str]]] = None
+    extra_images: Optional[List[Dict[str, str]]] = None,
+    thinking_level: str = "low"
 ):
     """
     Phát trực tuyến (Streaming SSE) câu trả lời từ Google Gemini từng từ thời gian thực.
@@ -642,15 +650,19 @@ def ask_gemini_stream(
             "parts": [{"text": sys_inst}]
         }
 
-    # Chọn danh sách mô hình mạnh & dự phòng đa tầng
+    # Chọn danh sách mô hình đúng theo lựa chọn
     models_to_try = _get_models_for_mode(model_mode)
+    t_lvl = thinking_level if thinking_level in ("low", "medium", "high") else "low"
+    if any("gemini-4" in m for m in models_to_try):
+        payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": t_lvl}
 
+    last_http_error = ""
     for model_name in models_to_try:
         for active_key in key_pool:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:streamGenerateContent?alt=sse&key={active_key}"
             accumulated_text = ""
             try:
-                res = requests.post(url, json=payload, stream=True, timeout=(10, 60))
+                res = requests.post(url, json=payload, stream=True, timeout=(10, 45))
                 if res.status_code == 200:
                     for line in res.iter_lines():
                         if line:
@@ -662,6 +674,8 @@ def ask_gemini_stream(
                                         chunk_data = json.loads(raw_json)
                                         parts = chunk_data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
                                         for p in parts:
+                                            if p.get("thought"):
+                                                continue
                                             chunk_txt = p.get("text", "")
                                             if chunk_txt:
                                                 accumulated_text += chunk_txt
@@ -674,27 +688,33 @@ def ask_gemini_stream(
                                         continue
 
                     if accumulated_text:
-                        is_fb = (model_name != models_to_try[0])
-                        fb_reason = ""
-                        if is_fb:
-                            fb_reason = f"Mô hình {models_to_try[0]} từ Google tạm thời quá tải hoặc chạm hạn mức, KINI đã chuyển tiếp sang {model_name} để phản hồi liền mạch."
-
                         yield {
                             "done": True,
                             "full_text": accumulated_text,
                             "model_used": model_name,
                             "target_model": models_to_try[0],
-                            "is_fallback": is_fb,
-                            "fallback_reason": fb_reason,
-                            "fallback_from_38": (model_mode in ["flash-3.8", "gemini-3.8-flash"] and model_name != "gemini-3.8-flash")
+                            "is_fallback": False,
+                            "fallback_reason": "",
+                            "fallback_from_38": False
                         }
                         return
                 else:
+                    err_j = res.json() if res.headers.get("content-type", "").startswith("application/json") else {}
+                    err_m = err_j.get("error", {}).get("message", res.text[:180])
+                    last_http_error = f"HTTP {res.status_code} ({model_name}): {err_m}"
                     if res.status_code in (401, 403, 429):
                         continue
                     break
-            except Exception:
+            except Exception as ex:
+                last_http_error = str(ex)
                 break
+
+    if last_http_error:
+        yield {
+            "error": f"Mô hình {models_to_try[0]} phản hồi lỗi từ Google ({last_http_error}). Bạn có thể thử chọn cấp độ tư duy 'Thấp' hoặc chuyển sang 'Gemini 3.1 Flash Lite'.",
+            "done": True
+        }
+        return
 
     # Fallback gọi không stream nếu mạng hoặc model gặp vấn đề
     fallback_res = ask_gemini(

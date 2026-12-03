@@ -337,7 +337,8 @@ async def chat_with_kini(
     request: Request,
     conv_id: str = Form("default"),
     message: str = Form(""),
-    model_mode: str = Form("flash"),
+    model_mode: str = Form("hydrogen"),
+    thinking_level: str = Form("low"),
     agent_mode: Optional[str] = Form(None),
     confirm_agent: Optional[str] = Form("no"),
     task_prompt: Optional[str] = Form(""),
@@ -838,7 +839,8 @@ async def chat_with_kini(
         image_mime=image_mime,
         model_mode=model_mode,
         client_id=cid,
-        extra_images=extra_images
+        extra_images=extra_images,
+        thinking_level=thinking_level
     )
 
     assistant_reply = res.get("reply", "Xin lỗi, đã xảy ra lỗi trong quá trình xử lý.")
@@ -960,7 +962,8 @@ async def chat_with_kini_stream(
     request: Request,
     conv_id: str = Form("default"),
     message: str = Form(""),
-    model_mode: str = Form("flash"),
+    model_mode: str = Form("hydrogen"),
+    thinking_level: str = Form("low"),
     agent_mode: Optional[str] = Form(None),
     confirm_agent: Optional[str] = Form("no"),
     task_prompt: Optional[str] = Form(""),
@@ -1317,7 +1320,7 @@ async def chat_with_kini_stream(
 
     async def chat_sse_streamer():
         accumulated_reply = ""
-        model_used = "gemini-3.1-flash-lite"
+        model_used = gemini_client._get_models_for_mode(model_mode)[0]
         for item in gemini_client.ask_gemini_stream(
             messages=formatted_history,
             api_key=api_key,
@@ -1325,7 +1328,8 @@ async def chat_with_kini_stream(
             image_mime=image_mime,
             model_mode=model_mode,
             client_id=cid,
-            extra_images=extra_images
+            extra_images=extra_images,
+            thinking_level=thinking_level
         ):
             if item.get("error"):
                 err_text = f"⚠️ {item['error']}"

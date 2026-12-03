@@ -292,27 +292,45 @@ function initNavigationAndModals() {
         }
 
         const MODEL_DISPLAY_NAMES = {
-            "hydrogen": "Gemini 4 Hydrogen",
+            "hydrogen": "Hydrogen",
             "flash": "Gemini 3.1 Flash Lite",
             "flash-3.5": "Gemini 3.5 Flash"
         };
+        const THINKING_LABELS = {
+            "low": "Thấp",
+            "medium": "Trung bình",
+            "high": "Cao"
+        };
         const MOBILE_MODEL_NAMES = {
-            "hydrogen": "4 Hydrogen",
+            "hydrogen": "Hydrogen",
             "flash": "3.1 Flash Lite",
             "flash-3.5": "3.5 Flash"
         };
 
-        // Khôi phục model đã chọn từ localStorage (mặc định: Gemini 4 Hydrogen)
+        const updateModelLabelUI = (m, t) => {
+            const tLabel = THINKING_LABELS[t] || "Thấp";
+            const fullLabel = (m === "hydrogen") ? `Hydrogen ${tLabel}` : (MODEL_DISPLAY_NAMES[m] || "Hydrogen Thấp");
+            if (modelLabel) modelLabel.textContent = fullLabel;
+            if (mobileModelLabel) mobileModelLabel.textContent = (m === "hydrogen") ? `4 Hydrogen (${tLabel})` : (MOBILE_MODEL_NAMES[m] || "Hydrogen");
+        };
+
+        // Khôi phục model & cấp độ tư duy từ localStorage
         const savedModel = localStorage.getItem("kini_selected_model") || "hydrogen";
+        const savedThinking = localStorage.getItem("kini_thinking_level") || "low";
         const targetOpt = document.querySelector(`.model-option[data-model="${savedModel}"]`) || document.querySelector('.model-option[data-model="hydrogen"]');
+        const activeKey = targetOpt ? targetOpt.dataset.model : "hydrogen";
+        localStorage.setItem("kini_selected_model", activeKey);
         if (targetOpt) {
-            const activeKey = targetOpt.dataset.model;
-            localStorage.setItem("kini_selected_model", activeKey);
             document.querySelectorAll(".model-option").forEach(o => o.classList.remove("active"));
             targetOpt.classList.add("active");
-            if (modelLabel) modelLabel.textContent = MODEL_DISPLAY_NAMES[activeKey] || "Gemini 4 Hydrogen";
-            if (mobileModelLabel) mobileModelLabel.textContent = MOBILE_MODEL_NAMES[activeKey] || "4 Hydrogen";
         }
+        document.querySelectorAll(".thinking-option").forEach(to => {
+            const isAct = (to.dataset.thinking === savedThinking);
+            to.classList.toggle("active", isAct);
+            const chk = to.querySelector(".thinking-check");
+            if (chk) chk.style.display = isAct ? "inline" : "none";
+        });
+        updateModelLabelUI(activeKey, savedThinking);
 
         document.querySelectorAll(".model-option").forEach(opt => {
             opt.addEventListener("click", (e) => {
@@ -321,12 +339,27 @@ function initNavigationAndModals() {
                 opt.classList.add("active");
                 const m = opt.dataset.model;
                 localStorage.setItem("kini_selected_model", m);
+                const t = localStorage.getItem("kini_thinking_level") || "low";
+                updateModelLabelUI(m, t);
+                showToast("⚡ Đã chuyển sang: " + (modelLabel?.textContent || m));
+                if (m !== "hydrogen") modelDropdown.classList.remove("show");
+            });
+        });
 
-                const selectedName = MODEL_DISPLAY_NAMES[m] || "Gemini 4 Hydrogen";
-                if (modelLabel) modelLabel.textContent = selectedName;
-                if (mobileModelLabel) mobileModelLabel.textContent = MOBILE_MODEL_NAMES[m] || "4 Hydrogen";
-
-                showToast("⚡ Đã chuyển sang mô hình: " + selectedName);
+        document.querySelectorAll(".thinking-option").forEach(tOpt => {
+            tOpt.addEventListener("click", (e) => {
+                e.stopPropagation();
+                const t = tOpt.dataset.thinking || "low";
+                localStorage.setItem("kini_thinking_level", t);
+                document.querySelectorAll(".thinking-option").forEach(o => {
+                    const isAct = (o === tOpt);
+                    o.classList.toggle("active", isAct);
+                    const chk = o.querySelector(".thinking-check");
+                    if (chk) chk.style.display = isAct ? "inline" : "none";
+                });
+                const m = document.querySelector(".model-option.active")?.dataset.model || "hydrogen";
+                updateModelLabelUI(m, t);
+                showToast(`🧠 Cấp độ tư duy: ${THINKING_LABELS[t] || t}`);
                 modelDropdown.classList.remove("show");
             });
         });
@@ -873,6 +906,7 @@ async function sendMessage() {
         formData.append("conv_id", currentConvId);
         formData.append("message", message);
         formData.append("model_mode", document.querySelector(".model-option.active")?.dataset.model || "hydrogen");
+        formData.append("thinking_level", localStorage.getItem("kini_thinking_level") || "low");
         formData.append("agent_mode", currentAgentMode);
         formData.append("platform", isDesktopApp ? "desktop" : "web");
         
@@ -1375,6 +1409,7 @@ async function confirmAndRunAgent(taskPrompt) {
         formData.append("confirm_agent", "yes");
         formData.append("task_prompt", taskPrompt);
         formData.append("model_mode", document.querySelector(".model-option.active")?.dataset.model || "hydrogen");
+        formData.append("thinking_level", localStorage.getItem("kini_thinking_level") || "low");
         formData.append("agent_mode", currentAgentMode);
         formData.append("platform", isDesktopApp ? "desktop" : "web");
 

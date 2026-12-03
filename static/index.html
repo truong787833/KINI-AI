@@ -460,24 +460,48 @@
                                 <input type="file" id="global-folder-input" style="display: none;" webkitdirectory directory multiple>
                             </div>
 
-                            <!-- Bộ Chọn Model Dropdown -->
+                            <!-- Bộ Chọn Model & Cấp Độ Tư Duy (Chuẩn Gemini) -->
                             <div class="model-select-wrapper">
                                 <button class="model-badge" id="btn-model-badge">
-                                    <span class="model-text" id="model-label">Gemini 4 Hydrogen</span>
+                                    <span class="model-text" id="model-label">Hydrogen Thấp</span>
                                     <span class="arrow-down">▾</span>
                                 </button>
                                 <div class="model-dropdown-menu" id="model-dropdown-menu">
+                                    <div style="font-size:0.72rem; font-weight:700; color:var(--text-muted); padding:4px 10px 4px; text-transform:uppercase; letter-spacing:0.04em;">Mô hình AI</div>
                                     <div class="model-option active" data-model="hydrogen">
                                         <strong>🧬 Gemini 4 Hydrogen (Mới nhất · Free Tier)</strong>
-                                        <small>Thế hệ mới nhất 1M context · Suy luận Thinking & Coding · Miễn phí Free Tier</small>
+                                        <small>1M context · Suy luận &amp; Coding · Miễn phí Free Tier</small>
                                     </div>
                                     <div class="model-option" data-model="flash">
                                         <strong>⚡ Gemini 3.1 Flash Lite (Siêu tốc · Ổn định)</strong>
-                                        <small>Phản hồi cực nhanh · Hoạt động ổn định 100% trên Free Tier</small>
+                                        <small>Phản hồi cực nhanh · Ổn định 100% trên Free Tier</small>
                                     </div>
                                     <div class="model-option" data-model="flash-3.5">
                                         <strong>🚀 Gemini 3.5 Flash</strong>
-                                        <small>Mô hình Flash 3.5 (có thể chậm/503 vào giờ cao điểm của Google)</small>
+                                        <small>Mô hình Flash 3.5 (có thể chậm/503 giờ cao điểm)</small>
+                                    </div>
+                                    <div class="dropdown-divider"></div>
+                                    <div style="font-size:0.72rem; font-weight:700; color:var(--text-muted); padding:4px 10px 4px; text-transform:uppercase; letter-spacing:0.04em;">Cấp độ tư duy (Hydrogen)</div>
+                                    <div class="thinking-option active" data-thinking="low" style="padding:8px 12px; border-radius:8px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                                        <div>
+                                            <strong style="display:block; font-size:0.84rem;">⚡ Thấp — Nhanh và hiệu quả</strong>
+                                            <small style="color:var(--text-muted); font-size:0.74rem;">Phản hồi nhanh nhất, ổn định nhất trên Free Tier</small>
+                                        </div>
+                                        <span class="thinking-check" style="color:#38bdf8;">✓</span>
+                                    </div>
+                                    <div class="thinking-option" data-thinking="medium" style="padding:8px 12px; border-radius:8px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                                        <div>
+                                            <strong style="display:block; font-size:0.84rem;">⚖️ Trung bình — Độ sâu cân bằng</strong>
+                                            <small style="color:var(--text-muted); font-size:0.74rem;">Suy luận kỹ hơn cho bài toán phân tích</small>
+                                        </div>
+                                        <span class="thinking-check" style="color:#38bdf8; display:none;">✓</span>
+                                    </div>
+                                    <div class="thinking-option" data-thinking="high" style="padding:8px 12px; border-radius:8px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                                        <div>
+                                            <strong style="display:block; font-size:0.84rem;">🧠 Cao — Cực kỳ kỹ lưỡng</strong>
+                                            <small style="color:var(--text-muted); font-size:0.74rem;">Tư duy sâu tối đa (thời gian chờ lâu hơn)</small>
+                                        </div>
+                                        <span class="thinking-check" style="color:#38bdf8; display:none;">✓</span>
                                     </div>
                                     <div class="dropdown-divider"></div>
                                     <button class="btn-view-usage" id="btn-open-usage-panel">
@@ -1480,6 +1504,6 @@
         </div>
     </div>
 
-    <script src="/static/app.js?v=20261203_1025"></script>
+    <script src="/static/app.js?v=20261203_1050"></script>
 </body>
 </html>
