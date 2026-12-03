@@ -1057,10 +1057,22 @@ async def chat_with_kini_stream(
 
     database.add_message(conv_id, "user", full_user_content, image_url=file_display_url, client_id=cid)
 
-    # 1. KIỂM TRA TẠO ẢNH TRỰC TIẾP
+    # 1. KIỂM TRA TẠO ẢNH TRỰC TIẾP HOẶC CHUYỂN PHONG CÁCH ẢNH ĐÍNH KÈM
     _recent_hist_stream = database.get_conversation_messages(conv_id)[-5:]
-    if gemini_client.is_image_request(message, history=_recent_hist_stream):
-        clean_prompt = gemini_client.clean_image_prompt(message, history=_recent_hist_stream)
+    _is_img_style_transform = bool(image_base64 and re.search(r'(chuyển\s+sang|biến\s+thành|vẽ\s+lại|tạo\s+lại|làm\s+lại|theo\s+phong\s+cách|dạng\s+ảnh|3d\s+pixar|pixar|anime|chibi|sơn\s+dầu)', message.lower()))
+    if _is_img_style_transform or gemini_client.is_image_request(message, history=_recent_hist_stream):
+        if _is_img_style_transform:
+            vision_res = gemini_client.ask_gemini(
+                messages=[{"role": "user", "content": f"Analyze this photo accurately (all people, uniforms/clothing, facial expressions, poses, objects, background scenery, lighting) and write ONE concise, vivid English prompt to recreate the exact same scene in this style: '{message}'. Output ONLY the English prompt."}],
+                api_key=api_key,
+                image_base64=image_base64,
+                image_mime=image_mime,
+                model_mode="hydrogen",
+                client_id=cid
+            )
+            clean_prompt = (vision_res.get("reply") or "").strip() if vision_res.get("success") else message
+        else:
+            clean_prompt = gemini_client.clean_image_prompt(message, history=_recent_hist_stream)
         detected_style = "realistic"
         low_p = message.lower()
         if any(k in low_p for k in ["3d", "pixar", "disney", "chibi", "dễ thương", "glossy", "nổi khối"]):
@@ -1088,22 +1100,14 @@ async def chat_with_kini_stream(
                 height=img_result.get("height", 1024),
                 client_id=cid
             )
-            if cid == "master":
-                reply = (
-                    f"🎨 **Em đã tạo xong tác phẩm cho anh Trường rồi ạ!** ✨\n\n"
-                    f"- 📝 **Chủ đề:** *\"{clean_prompt}\"*\n"
-                    f"- 🎭 **Phong cách:** *{detected_style.upper()}*\n"
-                    f"- ⚡ **Động cơ AI:** *FLUX.1 Pro Ultra HD & Gemini Prompt Engine*\n\n"
-                    f"Anh có thể bấm trực tiếp vào ảnh để phóng to, bấm các nút tải HD bên dưới hoặc dặn em tạo thêm các biến thể khác nhé!"
-                )
-            else:
-                reply = (
-                    f"🎨 **Tác phẩm của bạn đã hoàn thành:** ✨\n\n"
-                    f"- 📝 **Chủ đề:** *\"{clean_prompt}\"*\n"
-                    f"- 🎭 **Phong cách:** *{detected_style.upper()}*\n"
-                    f"- ⚡ **Động cơ AI:** *FLUX.1 Pro Ultra HD*\n\n"
-                    f"Bạn có thể bấm vào ảnh để phóng to hoặc tải ảnh HD về máy!"
-                )
+            engine_label = img_result.get("model_used", "FLUX.1")
+            reply = (
+                f"🎨 **Tác phẩm của bạn đã hoàn thành:** ✨\n\n"
+                f"- 📝 **Chủ đề:** *\"{message.strip()}\"*\n"
+                f"- 🎭 **Phong cách:** *{detected_style.upper()}*\n"
+                f"- ⚡ **Động cơ AI:** *{engine_label}*\n\n"
+                f"Bạn có thể bấm vào ảnh để phóng to hoặc tải ảnh HD về máy!"
+            )
             database.add_message(conv_id, "assistant", reply, image_url=gen_url, client_id=cid)
             async def event_generator():
                 yield f"data: {json.dumps({'type': 'chunk', 'text': reply})}\n\n"
