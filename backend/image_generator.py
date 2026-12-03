@@ -46,11 +46,6 @@ def optimize_prompt_with_gemini(prompt: str, style: str = "realistic", api_key: 
         from . import gemini_client
         p_low = prompt.lower()
         extra_rules = ""
-        if any(k in p_low for k in ["mây", "gạo", "chip chip", "chipchip"]):
-            extra_rules += (
-                "- SPECIAL CONTEXT: 'Mây' and 'Gạo' are the cute names of two lovely Vietnamese toddler children. "
-                "NEVER translate to literal rice grains or sky clouds.\n"
-            )
         if any(k in p_low for k in ["cờ tổ quốc", "quốc kỳ", "cờ việt nam", "cờ đỏ sao vàng", "lá cờ việt"]):
             extra_rules += (
                 "- VIETNAMESE NATIONAL FLAG (CRITICAL): 'cờ tổ quốc' / 'quốc kỳ' ALWAYS means the **National Flag of Vietnam**! "
@@ -87,6 +82,56 @@ def optimize_prompt_with_gemini(prompt: str, style: str = "realistic", api_key: 
     style_suffix = STYLE_PROMPTS.get(style, STYLE_PROMPTS["realistic"])
     return f"{prompt}, {style_suffix}"
 
+def _generate_with_gemini_native(english_prompt: str, clean_prompt: str, style: str, api_key: str) -> Optional[Dict[str, Any]]:
+    """Thử tạo ảnh gốc chuẩn Google Gemini (Nano Banana / Flash Image) bằng API Key của tài khoản."""
+    if not api_key:
+        return None
+    import base64
+    for img_model in ["gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"]:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{img_model}:generateContent?key={api_key}"
+        payload = {
+            "contents": [{"parts": [{"text": english_prompt}]}],
+            "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]}
+        }
+        try:
+            r = requests.post(url, json=payload, timeout=35)
+            if not r.ok:
+                continue
+            data = r.json()
+            for cand in data.get("candidates", []):
+                for part in cand.get("content", {}).get("parts", []):
+                    inline = part.get("inlineData") or part.get("inline_data")
+                    if inline and inline.get("data"):
+                        img_bytes = base64.b64decode(inline["data"])
+                        mime = inline.get("mimeType") or inline.get("mime_type") or "image/png"
+                        ext = "png" if "png" in mime else "jpg"
+                        filename = f"kini_{int(time.time())}_{uuid.uuid4().hex[:8]}.{ext}"
+                        file_path = os.path.join(IMAGES_DIR, filename)
+                        with open(file_path, "wb") as f:
+                            f.write(img_bytes)
+                        w, h = 1024, 1024
+                        try:
+                            from PIL import Image
+                            with Image.open(file_path) as im:
+                                w, h = im.size
+                        except Exception:
+                            pass
+                        return {
+                            "success": True,
+                            "filename": filename,
+                            "file_path": file_path,
+                            "image_url": f"/api/images/{filename}",
+                            "prompt": clean_prompt,
+                            "optimized_prompt": english_prompt,
+                            "style": style,
+                            "model_used": img_model,
+                            "width": w,
+                            "height": h
+                        }
+        except Exception as e:
+            logger.warning(f"Gemini Native Image ({img_model}) fallback: {e}")
+    return None
+
 def generate_ai_image(
     prompt: str, 
     style: str = "realistic", 
@@ -96,6 +141,7 @@ def generate_ai_image(
 ) -> Dict[str, Any]:
     """
     Tạo ảnh AI từ mô tả tiếng Việt hoặc tiếng Anh với bộ não tối ưu hóa Gemini.
+    Ưu tiên Google Gemini Native Image trước, tự động dự phòng FLUX.1 nếu cần.
     """
     clean_prompt = prompt.strip()
     if not clean_prompt:
@@ -103,6 +149,11 @@ def generate_ai_image(
 
     # 1. Tối ưu hóa Prompt bằng Gemini
     english_prompt = optimize_prompt_with_gemini(clean_prompt, style=style, api_key=api_key)
+
+    # 1.5. Thử động cơ tạo ảnh chính chủ Google Gemini Native Image nếu có API Key
+    native_res = _generate_with_gemini_native(english_prompt, clean_prompt, style, api_key)
+    if native_res:
+        return native_res
     
     filename = f"kini_{int(time.time())}_{uuid.uuid4().hex[:8]}.jpg"
     file_path = os.path.join(IMAGES_DIR, filename)

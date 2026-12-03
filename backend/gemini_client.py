@@ -422,10 +422,20 @@ def verify_and_refine_answer(
 
 
 def _get_models_for_mode(model_mode: str) -> List[str]:
-    """Chuỗi mô hình mạnh & ổn định cao (ưu tiên bản đầy đủ & Pro, không tụt xuống bản lite yếu)."""
-    if model_mode in ["flash-3.5", "gemini-3.5-flash"]:
+    """Chuỗi mô hình mạnh & ổn định cao, ưu tiên Gemini 4 Hydrogen mới nhất."""
+    if model_mode in ["hydrogen", "gemini-4-hydrogen"]:
+        return [
+            "gemini-4-hydrogen",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash",
+            "gemini-2.5-flash",
+            "gemini-3-flash-preview",
+            "gemini-2.5-pro",
+        ]
+    elif model_mode in ["flash-3.5", "gemini-3.5-flash"]:
         return [
             "gemini-3.5-flash",
+            "gemini-4-hydrogen",
             "gemini-2.5-flash",
             "gemini-3.8-flash",
             "gemini-3-flash-preview",
@@ -435,6 +445,7 @@ def _get_models_for_mode(model_mode: str) -> List[str]:
     elif model_mode in ["flash-3.8", "gemini-3.8-flash"]:
         return [
             "gemini-3.8-flash",
+            "gemini-4-hydrogen",
             "gemini-3.5-flash",
             "gemini-2.5-flash",
             "gemini-3-flash-preview",
@@ -443,6 +454,7 @@ def _get_models_for_mode(model_mode: str) -> List[str]:
         ]
     elif model_mode == "pro":
         return [
+            "gemini-4-hydrogen",
             "gemini-2.5-pro",
             "gemini-3.1-pro-preview",
             "gemini-pro-latest",
@@ -451,6 +463,7 @@ def _get_models_for_mode(model_mode: str) -> List[str]:
         ]
     else:
         return [
+            "gemini-4-hydrogen",
             "gemini-3.5-flash",
             "gemini-2.5-flash",
             "gemini-3.8-flash",

@@ -1239,7 +1239,8 @@ function appendAssistantMessage(content, imageUrl = "", isImageGen = false, mode
     }
 
     let formattedModelName = displayModel;
-    if (displayModel === "gemini-3.8-flash") formattedModelName = "Gemini 3.8 Flash";
+    if (displayModel === "gemini-4-hydrogen") formattedModelName = "Gemini 4 Hydrogen";
+    else if (displayModel === "gemini-3.8-flash") formattedModelName = "Gemini 3.8 Flash";
     else if (displayModel === "gemini-3.5-flash") formattedModelName = "Gemini 3.5 Flash";
     else if (displayModel === "gemini-3.1-flash-lite") formattedModelName = "Gemini 3.1 Flash Lite";
     else if (displayModel === "gemini-flash-lite-latest") formattedModelName = "Gemini Flash Lite";
