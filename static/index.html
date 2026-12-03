@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/style.css?v=20261202_1246">
-    <link rel="stylesheet" href="/static/themes_glass.css?v=20261201_2055">
+    <link rel="stylesheet" href="/static/themes_glass.css?v=20261203_1350">
     <!-- marked.js: Render Markdown đẹp như ChatGPT/Gemini -->
     <script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js"></script>
     <!-- highlight.js: Syntax Highlight code blocks -->
@@ -362,7 +362,7 @@
                                 <div class="hero-suggestion-card" onclick="setQuickPrompt('Vẽ cho anh một logo 3D huy hiệu nổi khối, phong cách Pixar sống động...')">
                                     <div class="hero-card-icon">🎨</div>
                                     <div class="hero-card-title">Xưởng Ảnh & Logo 3D</div>
-                                    <div class="hero-card-desc">Thiết kế logo 3D, sáng tạo tranh nghệ thuật FLUX sắc nét.</div>
+                                    <div class="hero-card-desc">Thiết kế logo 3D, sáng tạo tranh nghệ thuật Gemini sắc nét.</div>
                                 </div>
                                 <div class="hero-suggestion-card highlight" onclick="setQuickPrompt('/vibe Tạo ứng dụng tính tiền và quản lý đơn hàng mini chạy trực tiếp')">
                                     <div class="hero-card-icon">✨</div>
@@ -565,7 +565,7 @@
                                     </div>
 
                                     <div class="usage-section" style="margin-top: 10px;">
-                                        <div class="usage-section-title">Tạo Ảnh FLUX & Giọng Đọc AI</div>
+                                        <div class="usage-section-title">Tạo Ảnh AI & Giọng Đọc AI</div>
                                         <div class="unlimited-badge">
                                             <span>🟢</span> Không giới hạn hạn mức (Unlimited)
                                         </div>
@@ -692,7 +692,7 @@
                     <span style="font-size: 1.4rem;">🎨</span>
                     <div>
                         <h3>KINI Art Studio - Xưởng Sáng Tạo Ảnh & Logo 3D</h3>
-                        <p class="modal-subtitle">Động cơ Siêu Thực FLUX.1 Ultra Realism kết hợp Bộ não Tối ưu Prompt Gemini</p>
+                        <p class="modal-subtitle">Động cơ Google Gemini Image (Nano Banana) — Hỗ trợ Dự phòng Cloudflare AI</p>
                     </div>
                 </div>
                 <button class="modal-close" data-close="modal-art-studio">&times;</button>
@@ -791,7 +791,7 @@
                             <!-- Trạng thái đang vẽ -->
                             <div class="art-loading" id="art-loading" style="display: none;">
                                 <div class="art-spinner"></div>
-                                <h4>KINI AI & FLUX.1 đang vẽ tranh...</h4>
+                                <h4>KINI AI đang vẽ tranh...</h4>
                                 <p id="art-loading-status">Đang tối ưu hóa prompt qua Gemini AI...</p>
                             </div>
 
@@ -880,6 +880,24 @@
                     <label>Danh Sách API Key Dự Phòng (Xoay Vòng Chống Nghẽn 429)</label>
                     <textarea id="setting-gemini-keys-pool" class="form-input" rows="2" placeholder="Dán thêm 1 hoặc nhiều API Key dự phòng (ngăn cách bằng dấu phẩy hoặc xuống dòng)..."></textarea>
                     <small class="form-hint">Khi Key chính chạm hạn mức, KINI tự động xoay sang Key kế tiếp ngay lập tức.</small>
+                </div>
+
+                <div class="form-group" style="margin-top: 14px; padding: 12px; border-radius: 10px; background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.2);">
+                    <label style="color: #38bdf8; display: flex; align-items: center; gap: 6px;">
+                        <span>🎨</span> Động Cơ Tạo Ảnh & Dự Phòng Miễn Phí (Cloudflare AI)
+                    </label>
+                    <select id="setting-image-engine" class="form-input" style="margin-top: 6px;">
+                        <option value="auto">✨ Tự động: Ưu tiên Google Gemini Image → Dự phòng Cloudflare (Khuyên dùng)</option>
+                        <option value="cloudflare">☁️ Ưu tiên Cloudflare Workers AI trước (Tiết kiệm quota Gemini)</option>
+                    </select>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;">
+                        <input type="text" id="setting-cf-account-id" class="form-input" placeholder="Cloudflare Account ID (tùy chọn)">
+                        <input type="password" id="setting-cf-api-token" class="form-input" placeholder="Cloudflare API Token (tùy chọn)">
+                    </div>
+                    <small class="form-hint" style="display:block; margin-top:6px;">
+                        Khi Gemini hết lượt tạo ảnh miễn phí, KINI tự chuyển sang Cloudflare AI (10.000 lượt/ngày miễn phí, không cần thẻ).
+                        <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" style="color: #60a5fa; text-decoration: underline;">Lấy Account ID & Token tại Cloudflare &rarr;</a>
+                    </small>
                 </div>
 
                 <div class="form-group" style="margin-top: 14px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
@@ -1504,6 +1522,6 @@
         </div>
     </div>
 
-    <script src="/static/app.js?v=20261203_1050"></script>
+    <script src="/static/app.js?v=20261203_1350"></script>
 </body>
 </html>

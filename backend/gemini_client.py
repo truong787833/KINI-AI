@@ -166,10 +166,10 @@ def is_image_request(text: str, history: Optional[List[Dict[str, str]]] = None) 
     if any(k in t for k in keywords):
         return True
 
-    # 4. Ngữ cảnh nối tiếp: Nếu câu ngay trước vừa tạo ảnh (FLUX.1 / KINI Art Studio) và người dùng nhắn ngắn gọn "tạo ...", "đổi ...", "thêm ..."
+    # 4. Ngữ cảnh nối tiếp: Nếu câu ngay trước vừa tạo ảnh (Google Gemini / Cloudflare AI / KINI Art Studio) và người dùng nhắn ngắn gọn "tạo ...", "đổi ...", "thêm ..."
     if history and re.match(r'^(tạo|vẽ|làm|đổi|thay|sửa|chỉnh|thêm|cho)\s+', t_clean):
         for pm in reversed(history[-4:]):
-            if pm.get("role") == "assistant" and any(tag in pm.get("content", "") for tag in ["FLUX.1", "KINI Art Studio", "Tác phẩm"]):
+            if pm.get("role") == "assistant" and any(tag in pm.get("content", "") for tag in ["Google Gemini", "Cloudflare AI", "KINI Art Studio", "Tác phẩm"]):
                 return True
 
     return False
@@ -657,12 +657,17 @@ def ask_gemini_stream(
         payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": t_lvl}
 
     last_http_error = ""
+    last_status = 0
     for model_name in models_to_try:
         for active_key in key_pool:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:streamGenerateContent?alt=sse&key={active_key}"
             accumulated_text = ""
             try:
                 res = requests.post(url, json=payload, stream=True, timeout=(10, 45))
+                if res.status_code == 503:
+                    import time as _time
+                    _time.sleep(1.2)
+                    res = requests.post(url, json=payload, stream=True, timeout=(10, 45))
                 if res.status_code == 200:
                     for line in res.iter_lines():
                         if line:
@@ -699,9 +704,13 @@ def ask_gemini_stream(
                         }
                         return
                 else:
-                    err_j = res.json() if res.headers.get("content-type", "").startswith("application/json") else {}
-                    err_m = err_j.get("error", {}).get("message", res.text[:180])
-                    last_http_error = f"HTTP {res.status_code} ({model_name}): {err_m}"
+                    last_status = res.status_code
+                    try:
+                        err_j = res.json()
+                        err_m = err_j.get("error", {}).get("message", "")
+                    except Exception:
+                        err_m = ""
+                    last_http_error = err_m or f"HTTP {res.status_code}"
                     if res.status_code in (401, 403, 429):
                         continue
                     break
@@ -710,8 +719,14 @@ def ask_gemini_stream(
                 break
 
     if last_http_error:
+        if last_status == 503:
+            clean_msg = f"⏳ Máy chủ Google **{models_to_try[0]}** đang quá tải tạm thời (HTTP 503). Bạn hãy bấm gửi lại sau vài giây hoặc chuyển sang **Gemini 3.1 Flash Lite**."
+        elif last_status == 429:
+            clean_msg = f"⚠️ Tài khoản đã chạm giới hạn lượt miễn phí tạm thời của **{models_to_try[0]}** (HTTP 429). Vui lòng đợi một lát hoặc thêm API Key dự phòng trong Cài Đặt."
+        else:
+            clean_msg = f"⚠️ Mô hình **{models_to_try[0]}** phản hồi lỗi từ Google (HTTP {last_status or 'Error'}: {last_http_error})."
         yield {
-            "error": f"Mô hình {models_to_try[0]} phản hồi lỗi từ Google ({last_http_error}). Bạn có thể thử chọn cấp độ tư duy 'Thấp' hoặc chuyển sang 'Gemini 3.1 Flash Lite'.",
+            "error": clean_msg,
             "done": True
         }
         return

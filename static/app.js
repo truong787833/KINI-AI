@@ -1936,6 +1936,12 @@ async function loadSettings() {
         if (poolEl) {
             poolEl.value = data.gemini_api_keys_pool || "";
         }
+        const imgEngEl = document.getElementById("setting-image-engine");
+        if (imgEngEl) imgEngEl.value = data.image_engine || "auto";
+        const cfAccEl = document.getElementById("setting-cf-account-id");
+        if (cfAccEl) cfAccEl.value = data.cf_account_id || "";
+        const cfTokEl = document.getElementById("setting-cf-api-token");
+        if (cfTokEl) cfTokEl.value = data.cf_api_token || "";
         const olEnEl = document.getElementById("setting-ollama-enabled");
         if (olEnEl) olEnEl.checked = (data.ollama_enabled === "1");
         const olModEl = document.getElementById("setting-ollama-model");
@@ -1972,6 +1978,9 @@ function initSettings() {
     document.getElementById("btn-save-settings")?.addEventListener("click", async () => {
         const key = document.getElementById("setting-gemini-key").value.trim();
         const keysPool = document.getElementById("setting-gemini-keys-pool")?.value.trim() || "";
+        const imageEngine = document.getElementById("setting-image-engine")?.value || "auto";
+        const cfAccountId = document.getElementById("setting-cf-account-id")?.value.trim() || "";
+        const cfApiToken = document.getElementById("setting-cf-api-token")?.value.trim() || "";
         const ollamaEnabled = document.getElementById("setting-ollama-enabled")?.checked ? "1" : "0";
         const ollamaModel = document.getElementById("setting-ollama-model")?.value.trim() || "kini-ai";
         const persona = document.getElementById("setting-persona").value.trim();
@@ -1987,6 +1996,9 @@ function initSettings() {
                 body: JSON.stringify({ 
                     gemini_api_key: key, 
                     gemini_api_keys_pool: keysPool,
+                    image_engine: imageEngine,
+                    cf_account_id: cfAccountId,
+                    cf_api_token: cfApiToken,
                     ollama_enabled: ollamaEnabled,
                     ollama_model: ollamaModel,
                     custom_persona: persona,
@@ -5208,7 +5220,7 @@ async function saveDeviceIdentityAPI(payload) {
 }
 
 // ============================================================
-// KINI ART STUDIO - XƯỞNG TẠO ẢNH & LOGO 3D (FLUX.1 ENGINE)
+// KINI ART STUDIO - XƯỞNG TẠO ẢNH & LOGO 3D (GEMINI & CLOUDFLARE AI)
 // ============================================================
 let currentStudioArtwork = null;
 
@@ -5325,17 +5337,18 @@ function initArtStudio() {
                 const dl = document.getElementById("art-download-link");
                 if (dl) dl.href = data.image_url;
                 const meta = document.getElementById("art-result-meta");
+                const engineUsed = data.model_used || "Google Gemini Image";
                 if (meta) {
-                    meta.innerHTML = `<span>🎨 <b>Phong cách:</b> ${(data.style || selectedStyle).toUpperCase()}</span> <span>📐 <b>Kích thước:</b> ${data.width}x${data.height}</span> <span>⚡ <b>FLUX.1 Pro</b></span>`;
+                    meta.innerHTML = `<span>🎨 <b>Phong cách:</b> ${(data.style || selectedStyle).toUpperCase()}</span> <span>📐 <b>Kích thước:</b> ${data.width}x${data.height}</span> <span>⚡ <b>${engineUsed}</b></span>`;
                 }
                 loadRecentArtStrip();
 
                 // Tự động chèn tin nhắn vào đoạn chat hiện tại để hiển thị ngay trong feed
                 appendAssistantMessage(
-                    `🎨 **Tác phẩm mới tạo từ KINI Art Studio:**\n\n- 📝 **Chủ đề:** \"${data.prompt}\"\n- 🎭 **Phong cách:** ${(data.style || selectedStyle).toUpperCase()} (${data.width}x${data.height})\n- ⚡ **Động cơ AI:** FLUX.1 Pro Ultra HD`,
+                    `🎨 **Tác phẩm mới tạo từ KINI Art Studio:**\n\n- 📝 **Chủ đề:** \"${data.prompt}\"\n- 🎭 **Phong cách:** ${(data.style || selectedStyle).toUpperCase()} (${data.width}x${data.height})\n- ⚡ **Động cơ AI:** ${engineUsed}`,
                     data.image_url,
                     true,
-                    "FLUX.1 AI Engine"
+                    engineUsed
                 );
             } else {
                 if (placeholder) placeholder.style.display = "flex";
@@ -5356,7 +5369,7 @@ function initArtStudio() {
             `🎨 **Tác phẩm từ KINI Art Studio:**\n\n- 📝 **Chủ đề:** \"${currentStudioArtwork.prompt}\"\n- 🎭 **Phong cách:** ${(currentStudioArtwork.style || selectedStyle).toUpperCase()}`,
             currentStudioArtwork.image_url,
             true,
-            "FLUX.1 AI Engine"
+            "Google Gemini Image"
         );
         closeModal("modal-art-studio");
         scrollToBottom();
@@ -5406,7 +5419,7 @@ async function loadRecentArtStrip() {
                 if (dl) dl.href = it.image_url;
                 const meta = document.getElementById("art-result-meta");
                 if (meta) {
-                    meta.innerHTML = `<span>🎨 <b>Phong cách:</b> ${(it.style||'3D').toUpperCase()}</span> <span>⚡ <b>FLUX.1</b></span>`;
+                    meta.innerHTML = `<span>🎨 <b>Phong cách:</b> ${(it.style||'3D').toUpperCase()}</span> <span>⚡ <b>KINI AI Image</b></span>`;
                 }
             };
             strip.appendChild(thumb);
@@ -5850,6 +5863,29 @@ function applyKiniLiveTheme(themeKey, glassEnabled) {
         videoEl.poster = cfg.poster;
         videoEl.style.display = "block";
         videoEl.play().catch(() => {});
+
+        // Tối ưu 60fps trên Mobile/APK: tạm dừng video nền khi mở bàn phím gõ chữ để không bị lag
+        if (!videoEl.dataset.mobilePauseBound) {
+            videoEl.dataset.mobilePauseBound = "1";
+            const isMobileTouch = window.matchMedia && window.matchMedia("(max-width: 900px), (pointer: coarse)").matches;
+            if (isMobileTouch) {
+                document.addEventListener("focusin", (ev) => {
+                    if (ev.target && (ev.target.tagName === "TEXTAREA" || ev.target.tagName === "INPUT")) {
+                        videoEl.pause();
+                    }
+                }, { passive: true });
+                document.addEventListener("focusout", (ev) => {
+                    if (ev.target && (ev.target.tagName === "TEXTAREA" || ev.target.tagName === "INPUT")) {
+                        setTimeout(() => {
+                            const ae = document.activeElement;
+                            if (!ae || (ae.tagName !== "TEXTAREA" && ae.tagName !== "INPUT")) {
+                                if (videoEl.getAttribute("src")) videoEl.play().catch(() => {});
+                            }
+                        }, 250);
+                    }
+                }, { passive: true });
+            }
+        }
     } else if (cfg.type === "image" && posterEl) {
         if (videoEl) {
             videoEl.pause();
