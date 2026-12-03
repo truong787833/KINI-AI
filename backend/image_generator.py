@@ -182,61 +182,74 @@ def _generate_with_cloudflare(
     cf_account_id: str,
     cf_api_token: str,
 ) -> tuple[Optional[Dict[str, Any]], str]:
-    """Động cơ dự phòng Cloudflare Workers AI (khi có Account ID & API Token)."""
+    """Động cơ dự phòng Cloudflare Workers AI (ưu tiên FLUX.2 Dev -> Lucid Origin -> FLUX.2 Klein 9B)."""
     acc = (cf_account_id or "").strip()
     tok = (cf_api_token or "").strip()
     if not acc or not tok:
         return None, "Chưa cấu hình Cloudflare AI dự phòng."
 
     import base64
-    cf_model = "@cf/black-forest-labs/flux-1-schnell"
-    url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{cf_model}"
-    headers = {
-        "Authorization": f"Bearer {tok}",
-        "Content-Type": "application/json",
-    }
-    try:
-        r = requests.post(url, headers=headers, json={"prompt": english_prompt}, timeout=45)
-        if not r.ok:
-            err_msg = f"HTTP {r.status_code}"
-            try:
-                errs = r.json().get("errors") or []
-                if errs:
-                    err_msg = errs[0].get("message", err_msg)
-            except Exception:
-                pass
-            return None, f"Cloudflare AI: {err_msg}"
+    cf_models = [
+        "@cf/black-forest-labs/flux-2-dev",
+        "@cf/leonardo/lucid-origin",
+        "@cf/black-forest-labs/flux-2-klein-9b",
+        "@cf/black-forest-labs/flux-1-schnell",
+    ]
+    last_err = ""
+    for cf_model in cf_models:
+        url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{cf_model}"
+        headers = {"Authorization": f"Bearer {tok}"}
+        try:
+            if "flux-2-" in cf_model:
+                r = requests.post(url, headers=headers, files={"prompt": (None, english_prompt)}, timeout=55)
+            else:
+                r = requests.post(url, headers={**headers, "Content-Type": "application/json"}, json={"prompt": english_prompt}, timeout=45)
+                if not r.ok and "multipart" in r.text.lower():
+                    r = requests.post(url, headers=headers, files={"prompt": (None, english_prompt)}, timeout=55)
 
-        content_type = (r.headers.get("Content-Type") or "").lower()
-        img_bytes = None
-        ext = "png"
-        if "application/json" in content_type:
-            data = r.json()
-            b64_img = (data.get("result") or {}).get("image")
-            if b64_img:
-                img_bytes = base64.b64decode(b64_img)
-                ext = "jpg"
-        elif r.content and len(r.content) > 1000:
-            img_bytes = r.content
-            ext = "png" if "png" in content_type else "jpg"
+            if not r.ok:
+                err_msg = f"HTTP {r.status_code}"
+                try:
+                    errs = r.json().get("errors") or []
+                    if errs:
+                        err_msg = errs[0].get("message", err_msg)
+                except Exception:
+                    pass
+                last_err = f"Cloudflare ({cf_model}): {err_msg}"
+                continue
 
-        if img_bytes:
-            filename, file_path, w, h = _save_image_bytes(img_bytes, ext=ext)
-            return {
-                "success": True,
-                "filename": filename,
-                "file_path": file_path,
-                "image_url": f"/api/images/{filename}",
-                "prompt": clean_prompt,
-                "optimized_prompt": english_prompt,
-                "style": style,
-                "model_used": "Cloudflare AI (Dự phòng)",
-                "width": w,
-                "height": h
-            }, ""
-        return None, "Cloudflare AI không trả về dữ liệu ảnh hợp lệ."
-    except Exception as e:
-        return None, f"Cloudflare AI: {e}"
+            content_type = (r.headers.get("Content-Type") or "").lower()
+            img_bytes = None
+            ext = "png"
+            if "application/json" in content_type:
+                data = r.json()
+                b64_img = (data.get("result") or {}).get("image")
+                if b64_img:
+                    img_bytes = base64.b64decode(b64_img)
+                    ext = "jpg"
+            elif r.content and len(r.content) > 1000:
+                img_bytes = r.content
+                ext = "png" if "png" in content_type else "jpg"
+
+            if img_bytes:
+                filename, file_path, w, h = _save_image_bytes(img_bytes, ext=ext)
+                short_name = cf_model.split("/")[-1]
+                return {
+                    "success": True,
+                    "filename": filename,
+                    "file_path": file_path,
+                    "image_url": f"/api/images/{filename}",
+                    "prompt": clean_prompt,
+                    "optimized_prompt": english_prompt,
+                    "style": style,
+                    "model_used": f"Cloudflare {short_name}",
+                    "width": w,
+                    "height": h
+                }, ""
+            last_err = f"Cloudflare ({cf_model}) không trả về ảnh hợp lệ."
+        except Exception as e:
+            last_err = f"Cloudflare ({cf_model}): {e}"
+    return None, last_err or "Cloudflare AI không phản hồi."
 
 
 def generate_ai_image(
