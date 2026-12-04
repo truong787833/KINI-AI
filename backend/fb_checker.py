@@ -141,6 +141,15 @@ def fetch_facebook_via_embed(raw_url: str) -> Optional[Dict[str, Any]]:
                             embed_post_date = datetime.fromtimestamp(ts_val, timezone(timedelta(hours=7))).strftime("%d/%m/%Y %H:%M")
                     except Exception:
                         pass
+                if not embed_post_date:
+                    m_ts = re.search(r'(?:data-utime|publish_time|creation_time)[^\d]{0,10}(\d{9,11})', r.text)
+                    if m_ts:
+                        try:
+                            ts_val = int(m_ts.group(1))
+                            if ts_val > 0:
+                                embed_post_date = datetime.fromtimestamp(ts_val, timezone(timedelta(hours=7))).strftime("%d/%m/%Y %H:%M")
+                        except Exception:
+                            pass
                 if not embed_post_date and utime_el and utime_el.get_text(strip=True):
                     embed_post_date = utime_el.get_text(strip=True)
 
@@ -404,28 +413,30 @@ def check_single_fb_link(
         if not account_id:
             account_id = extract_account_id(raw_url, decoded_next_url)
 
-    # NẾU BỊ ĐIỀU HƯỚNG VỀ LOGIN HOẶC THIẾU NỘI DUNG: DÙNG EMBED META FALLBACK (ưu tiên URL đã giải mã redirect)
+    # NẾU BỊ ĐIỀU HƯỚNG VỀ LOGIN, THIẾU NỘI DUNG, HOẶC CHƯA CÓ NGÀY ĐĂNG: DÙNG EMBED META FALLBACK
     embed_post_date = ""
-    if is_fb and (login_blocked or not content_text):
+    if is_fb:
         embed_target = (
             og_url
             if (og_url and "/share/" not in og_url.lower() and "/login" not in og_url.lower())
             else raw_url
         )
+        need_content = bool(login_blocked or not content_text)
         embed_data = fetch_facebook_via_embed(embed_target)
         if embed_data:
-            if embed_data.get("visibility") == "Công khai" and embed_data.get("content") and not _is_fb_unavailable_text(embed_data.get("content", "")):
-                login_blocked = False
-                unavailable_msg = False
-                content_text = embed_data["content"]
-                if embed_data.get("account_name"):
-                    account_name = embed_data["account_name"]
-                if embed_data.get("image") and not og_image:
-                    og_image = embed_data["image"]
-                if embed_data.get("post_date"):
-                    embed_post_date = embed_data["post_date"]
-            elif embed_data.get("visibility") == "Riêng tư / Yêu cầu đăng nhập":
-                login_blocked = True
+            if embed_data.get("post_date"):
+                embed_post_date = embed_data["post_date"]
+            if need_content:
+                if embed_data.get("visibility") == "Công khai" and embed_data.get("content") and not _is_fb_unavailable_text(embed_data.get("content", "")):
+                    login_blocked = False
+                    unavailable_msg = False
+                    content_text = embed_data["content"]
+                    if embed_data.get("account_name"):
+                        account_name = embed_data["account_name"]
+                    if embed_data.get("image") and not og_image:
+                        og_image = embed_data["image"]
+                elif embed_data.get("visibility") == "Riêng tư / Yêu cầu đăng nhập":
+                    login_blocked = True
 
     if login_blocked or unavailable_msg:
         visibility = "Riêng tư / Yêu cầu đăng nhập"

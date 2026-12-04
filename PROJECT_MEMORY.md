@@ -1040,3 +1040,29 @@
   2. **Đăng nhập Google OAuth 2.0 & Mã hóa định danh tài khoản (`backend/app.py`)**: Bổ sung `/api/auth/google/status`, `/api/auth/google/login`, `/api/auth/google/callback`, `/api/auth/google/poll`; ánh xạ mỗi Gmail sang `acct_<sha256[:16]>` đồng nhất trên PC, Web và Mobile APK.
   3. **Giao diện Huấn luyện & Phong cách AI Riêng (`static/index.html`, `static/app.js`)**: Bổ sung nút **Tiếp tục bằng tài khoản Google**, mục **Huấn Luyện & Phong Cách AI Riêng** trong `⚙ Cài Đặt`, và làm sạch các gợi ý/tiêu đề mặc định (bơm cache-buster `v=20261202_1200`).
   4. **Xuất bản Android APK (`H:\KINI_AI\mobile_app` -> `dist_release/KINI_AI_v4.5.0.apk`, `dist_release/KINI_AI.apk`)**: Build thành công bản phát hành Flutter Android (46.2 MB) hỗ trợ User-Agent Chrome chuẩn cho Google OAuth, lưu phiên bền vững, micro Voice Live và chọn tệp tải lên.
+
+---
+
+### Mốc Nâng Cấp (2026-12-03): Loại Bỏ Hoàn Toàn Pollinations/FLUX.1 & Tích Hợp Google Gemini Native Image + Cloudflare AI Dự Phòng
+- **Yêu cầu của anh Trường**: Loại bỏ hoàn toàn cách tạo ảnh bằng FLUX.1/Pollinations hiện tại (vì ảnh xấu), thay bằng động cơ tạo ảnh đẹp, dễ hiểu, dễ sử dụng và có kèm dự phòng.
+- **Các thay đổi đã triển khai**:
+  1. **`backend/image_generator.py`**:
+     - Xóa bỏ hoàn toàn Pollinations.ai (`flux`, `turbo`, `flux-realism`) và hàm `clean_image_watermark`.
+     - Động cơ chính: **Google Gemini Native Image** (`gemini-nano-banana-2.1`, `gemini-3.1-flash-image-preview`, `gemini-2.5-flash-image`), báo lỗi chi tiết minh bạch thay vì nuốt lỗi.
+     - Động cơ dự phòng: **Cloudflare Workers AI** (`_generate_with_cloudflare`, sử dụng `cf_account_id` và `cf_api_token`).
+  2. **`backend/app.py` & `backend/gemini_client.py`**:
+     - Cập nhật `/api/settings`, `/api/client/vault`, `/api/client/restore-vault`, `/api/generate-image` và luồng chat tạo ảnh để lưu, đồng bộ và truyền `image_engine`, `cf_account_id`, `cf_api_token`.
+     - Loại bỏ toàn bộ nhãn `"FLUX.1"` trong phản hồi chat và cập nhật từ khóa nhận diện ngữ cảnh nối tiếp trong `gemini_client.py`.
+  3. **`static/index.html` & `static/app.js`**:
+     - Gỡ bỏ toàn bộ nhãn `"FLUX.1"` ở Xưởng Tạo Ảnh & Logo, hero card, usage badge.
+     - Bổ sung mục **Động Cơ Tạo Ảnh & Dự Phòng Miễn Phí (Cloudflare AI)** trong *Cài Đặt & API Key* (chế độ `auto` / `cloudflare`, ô nhập `Cloudflare Account ID` và `Cloudflare API Token` kèm link lấy key trực tiếp).
+- **Kiểm thử**: Đã kiểm tra cú pháp Python (`py_compile`) và JavaScript (`node --check`) đạt 0 lỗi.
+
+---
+
+### Mốc Nâng Cấp (2026-12-04): Bóc Tách Thời Gian Đăng Bài Facebook (`post_date`) Trong `fb_checker.py`
+- **Nguyên nhân lỗi cũ**: Khi `og:description` từ crawler Facebook đã có nội dung bài viết, `check_single_fb_link` bỏ qua `fetch_facebook_via_embed`, khiến `post_date` luôn trả về `"(Không ghi trong đoạn đầu)"` thay vì đọc `data-utime` / `publish_time` / `creation_time`.
+- **Khắc phục cục bộ (`backend/fb_checker.py`)**:
+  - Luôn gọi bổ sung `fetch_facebook_via_embed` để lấy `post_date` (nếu có) mà không ghi đè nội dung/tác giả hợp lệ đã lấy được trước đó.
+  - Bổ sung regex dự phòng đọc `data-utime|publish_time|creation_time` trong HTML embed của Facebook.
+- **Kiểm thử**: Test thực tế `check_single_fb_link('https://www.facebook.com/share/p/18vGVyJeZJ/')` trả về `post_date: 27/11/2026 09:07`.
