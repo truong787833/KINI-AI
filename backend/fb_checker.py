@@ -102,13 +102,16 @@ def _parse_vn_date(date_str: str) -> Optional[datetime]:
 
 
 def fetch_facebook_via_embed(raw_url: str) -> Optional[Dict[str, Any]]:
+    clean_href = re.sub(r"^(https?://[^/]+/[^/?#]+/posts)/[^/?#]+/(\d+/?)(?:[?#].*)?$", r"\1/\2", (raw_url or "").strip())
+    if not clean_href:
+        clean_href = raw_url
     ua_list = [
         "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
     ]
     endpoints = [
-        f"https://www.facebook.com/plugins/post.php?href={urllib.parse.quote(raw_url, safe='')}",
-        f"https://www.facebook.com/plugins/video.php?href={urllib.parse.quote(raw_url, safe='')}",
+        f"https://www.facebook.com/plugins/post.php?href={urllib.parse.quote(clean_href, safe='')}",
+        f"https://www.facebook.com/plugins/video.php?href={urllib.parse.quote(clean_href, safe='')}",
     ]
     for ep in endpoints:
         for clean_ua in ua_list:

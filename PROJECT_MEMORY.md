@@ -1064,5 +1064,6 @@
 - **Nguyên nhân lỗi cũ**: Khi `og:description` từ crawler Facebook đã có nội dung bài viết, `check_single_fb_link` bỏ qua `fetch_facebook_via_embed`, khiến `post_date` luôn trả về `"(Không ghi trong đoạn đầu)"` thay vì đọc `data-utime` / `publish_time` / `creation_time`.
 - **Khắc phục cục bộ (`backend/fb_checker.py`)**:
   - Luôn gọi bổ sung `fetch_facebook_via_embed` để lấy `post_date` (nếu có) mà không ghi đè nội dung/tác giả hợp lệ đã lấy được trước đó.
+  - Chuẩn hóa URL `/<user>/posts/<slug>/<id>/` → `/<user>/posts/<id>/` trước khi gửi vào `plugins/post.php` (khắc phục lỗi Facebook chặn nhúng các link bài viết có tiêu đề tiếng Việt trên URL như `thongtinchinhphu`, `nguyen.khanh.98622`).
   - Bổ sung regex dự phòng đọc `data-utime|publish_time|creation_time` trong HTML embed của Facebook.
 - **Kiểm thử**: Test thực tế `check_single_fb_link('https://www.facebook.com/share/p/18vGVyJeZJ/')` trả về `post_date: 27/11/2026 09:07`.
