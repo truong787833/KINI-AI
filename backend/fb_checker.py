@@ -50,6 +50,8 @@ def detect_platform(url: str) -> str:
             return "TikTok"
         if "instagram.com" in host:
             return "Instagram"
+        if "threads.com" in host or "threads.net" in host:
+            return "Threads"
         if "zalo.me" in host:
             return "Zalo"
         return host.replace("www.", "") or "Website"
@@ -205,6 +207,38 @@ def fetch_facebook_via_embed(raw_url: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def fetch_threads_via_embed(target_url: str) -> Optional[Dict[str, Any]]:
+    m = re.search(r"threads\.(?:com|net)/@([^/?#]+)/post/([A-Za-z0-9_-]+)", target_url or "")
+    if not m:
+        return None
+    handle, code = m.group(1), m.group(2)
+    embed_url = f"https://www.threads.com/@{handle}/post/{code}/embed"
+    try:
+        r = requests.get(
+            embed_url,
+            headers={
+                "User-Agent": "Mozilla/5.0",
+                "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.8",
+            },
+            timeout=10,
+        )
+        if r.status_code != 200 or len(r.text) < 500:
+            return None
+        soup = BeautifulSoup(r.text, "html.parser")
+        txt = soup.get_text(" | ", strip=True)
+        post_date = ""
+        m_dt = re.search(r"(\d{1,2}:\d{2})\s*[·•]\s*(\d{1,2})[-/](\d{1,2})[-/](\d{4})", txt)
+        if m_dt:
+            post_date = f"{m_dt.group(2).zfill(2)}/{m_dt.group(3).zfill(2)}/{m_dt.group(4)} {m_dt.group(1)}"
+        else:
+            m_d = re.search(r"[·•]\s*(\d{1,2})[-/](\d{1,2})[-/](\d{4})", txt)
+            if m_d:
+                post_date = f"{m_d.group(1).zfill(2)}/{m_d.group(2).zfill(2)}/{m_d.group(3)}"
+        return {"post_date": post_date, "account_id": handle}
+    except Exception:
+        return None
+
+
 def check_single_fb_link(
     url: str,
     required_keywords: Optional[List[str]] = None,
@@ -328,6 +362,18 @@ def check_single_fb_link(
         account_name = og_title or page_title
         content_text = og_desc
         account_id = extract_account_id(raw_url, og_url)
+    elif platform == "Threads":
+        raw_title = (og_title or page_title or "").strip()
+        # VD: "Kiều Nương (@nuongthichmotminh) trên Threads" hoặc "🌻 (@k62_k69.hthanh) trên Threads"
+        m_t = re.match(r"^(.*?)\s*\(@([A-Za-z0-9._-]+)\)\s*(?:trên|on)\s+Threads", raw_title, re.I)
+        if m_t:
+            account_name = (m_t.group(1) or "").strip() or f"@{m_t.group(2)}"
+            account_id = m_t.group(2).strip()
+        else:
+            m_h = re.search(r"threads\.(?:com|net)/@([A-Za-z0-9._-]+)", og_url or (res.url if res else "") or raw_url)
+            account_id = m_h.group(1).strip() if m_h else "threads.com"
+            account_name = re.sub(r"\s*(?:trên|on)\s+Threads.*$", "", raw_title, flags=re.I).strip() or f"@{account_id}"
+        content_text = (og_desc or page_title or "")[:600]
     else:
         account_name = og_site or parsed_u.netloc.replace("www.", "")
         # Với báo chí / website thường: ghép tiêu đề + mô tả + đoạn đầu bài viết nếu mô tả ngắn
@@ -440,6 +486,13 @@ def check_single_fb_link(
                         og_image = embed_data["image"]
                 elif embed_data.get("visibility") == "Riêng tư / Yêu cầu đăng nhập":
                     login_blocked = True
+    elif platform == "Threads":
+        t_embed = fetch_threads_via_embed(og_url or (res.url if res else "") or raw_url)
+        if t_embed:
+            if t_embed.get("post_date"):
+                embed_post_date = t_embed["post_date"]
+            if t_embed.get("account_id") and (not account_id or account_id == "threads.com"):
+                account_id = t_embed["account_id"]
 
     if login_blocked or unavailable_msg:
         visibility = "Riêng tư / Yêu cầu đăng nhập"

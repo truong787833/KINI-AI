@@ -1067,3 +1067,11 @@
   - Chuẩn hóa URL `/<user>/posts/<slug>/<id>/` → `/<user>/posts/<id>/` trước khi gửi vào `plugins/post.php` (khắc phục lỗi Facebook chặn nhúng các link bài viết có tiêu đề tiếng Việt trên URL như `thongtinchinhphu`, `nguyen.khanh.98622`).
   - Bổ sung regex dự phòng đọc `data-utime|publish_time|creation_time` trong HTML embed của Facebook.
 - **Kiểm thử**: Test thực tế `check_single_fb_link('https://www.facebook.com/share/p/18vGVyJeZJ/')` trả về `post_date: 27/11/2026 09:07`.
+
+---
+
+### Mốc Nâng Cấp (2026-12-09): Hỗ Trợ Đầy Đủ Mạng Xã Hội Threads (`threads.com` / `threads.net`) Trong `fb_checker.py`
+- **Vấn đề trước đó**: Link Threads (`/share/...`) bị nhận diện chung thành `account_name: "Threads (ID: threads.com)"` gây trùng tài khoản hàng loạt và không đọc được ngày đăng (`Chưa rõ ngày`).
+- **Khắc phục (`backend/fb_checker.py`)**:
+  - Nhận diện nền tảng `"Threads"` (`threads.com` / `threads.net`), bóc tách chuẩn tên hiển thị & `@handle` từ `og:title` / `og:url` (ví dụ `Kiều Nương` + `ID: nuongthichmotminh`, `🌻` + `ID: k62_k69.hthanh`).
+  - Bổ sung `fetch_threads_via_embed` đọc cổng `/embed` của Threads để lấy chính xác ngày giờ đăng (`dd/mm/yyyy HH:MM`).
