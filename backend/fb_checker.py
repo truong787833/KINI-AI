@@ -229,7 +229,18 @@ def fetch_threads_via_embed(target_url: str) -> Optional[Dict[str, Any]]:
         post_date = ""
         m_dt = re.search(r"(\d{1,2}:\d{2})\s*[·•]\s*(\d{1,2})[-/](\d{1,2})[-/](\d{4})", txt)
         if m_dt:
-            post_date = f"{m_dt.group(2).zfill(2)}/{m_dt.group(3).zfill(2)}/{m_dt.group(4)} {m_dt.group(1)}"
+            raw_dt_str = f"{m_dt.group(2).zfill(2)}/{m_dt.group(3).zfill(2)}/{m_dt.group(4)} {m_dt.group(1)}"
+            try:
+                try:
+                    from zoneinfo import ZoneInfo
+                    la_tz = ZoneInfo("America/Los_Angeles")
+                except Exception:
+                    la_tz = timezone(timedelta(hours=-8))
+                vn_tz = timezone(timedelta(hours=7))
+                dt_vn = datetime.strptime(raw_dt_str, "%d/%m/%Y %H:%M").replace(tzinfo=la_tz).astimezone(vn_tz)
+                post_date = dt_vn.strftime("%d/%m/%Y %H:%M")
+            except Exception:
+                post_date = raw_dt_str
         else:
             m_d = re.search(r"[·•]\s*(\d{1,2})[-/](\d{1,2})[-/](\d{4})", txt)
             if m_d:

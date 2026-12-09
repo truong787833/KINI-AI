@@ -1074,4 +1074,4 @@
 - **Vấn đề trước đó**: Link Threads (`/share/...`) bị nhận diện chung thành `account_name: "Threads (ID: threads.com)"` gây trùng tài khoản hàng loạt và không đọc được ngày đăng (`Chưa rõ ngày`).
 - **Khắc phục (`backend/fb_checker.py`)**:
   - Nhận diện nền tảng `"Threads"` (`threads.com` / `threads.net`), bóc tách chuẩn tên hiển thị & `@handle` từ `og:title` / `og:url` (ví dụ `Kiều Nương` + `ID: nuongthichmotminh`, `🌻` + `ID: k62_k69.hthanh`).
-  - Bổ sung `fetch_threads_via_embed` đọc cổng `/embed` của Threads để lấy chính xác ngày giờ đăng (`dd/mm/yyyy HH:MM`).
+  - Bổ sung `fetch_threads_via_embed` đọc cổng `/embed` của Threads để lấy chính xác ngày giờ đăng (`dd/mm/yyyy HH:MM`) và tự quy đổi từ múi giờ gốc của Threads (`America/Los_Angeles` / PST) sang giờ Việt Nam (`GMT+7`).
