@@ -519,9 +519,18 @@ def check_single_fb_link(
 
     dates_found = extract_post_dates(f"{pub_time} {content_text}")
     if not dates_found and pub_time:
-        m_iso = re.match(r"^(20\d{2})-(\d{2})-(\d{2})", pub_time.strip())
-        if m_iso:
-            dates_found = [f"{m_iso.group(3)}/{m_iso.group(2)}/{m_iso.group(1)}"]
+        pt_clean = pub_time.strip()
+        try:
+            iso_val = pt_clean[:-1] + "+00:00" if pt_clean.endswith("Z") else pt_clean
+            dt_pub = datetime.fromisoformat(iso_val)
+            if dt_pub.tzinfo is None:
+                dt_pub = dt_pub.replace(tzinfo=timezone.utc)
+            dt_vn = dt_pub.astimezone(timezone(timedelta(hours=7)))
+            dates_found = [dt_vn.strftime("%d/%m/%Y %H:%M")]
+        except Exception:
+            m_iso = re.match(r"^(20\d{2})-(\d{2})-(\d{2})", pt_clean)
+            if m_iso:
+                dates_found = [f"{m_iso.group(3)}/{m_iso.group(2)}/{m_iso.group(1)}"]
     if not embed_post_date and soup:
         utime_main = soup.find(attrs={"data-utime": True})
         if utime_main:
