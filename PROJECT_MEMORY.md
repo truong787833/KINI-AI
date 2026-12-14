@@ -1083,4 +1083,5 @@
 - **Khắc phục (`backend/fb_checker.py`)**:
   - Cho phép `fetch_facebook_via_embed` trả về `embed_post_date` ngay cả khi `content` rỗng (`if (content or embed_post_date)`).
   - Cho phép `check_single_fb_link` nhận diện hợp lệ `Công khai` khi `fetch_facebook_via_embed` đọc được `post_date` hoặc `account_name` thật (kể cả bài chia sẻ không viết thêm caption bị redirect qua `/login/?next=...`).
+  - Bổ sung kiểm tra link trang cá nhân (`facebook.com/<username>/`, `/profile.php`, `/people/...`, hoặc mô tả `"đang ở trên Facebook"`) không phải link bài viết → tự động đánh `Không hợp lệ (Đây là link trang cá nhân, không phải link bài viết)`.
   - Loại bỏ việc đoán `post_date` từ `content_text` (chỉ đọc từ metadata thời gian thật `embed_post_date` hoặc `pub_time`).

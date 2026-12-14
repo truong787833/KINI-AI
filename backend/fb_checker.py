@@ -548,6 +548,32 @@ def check_single_fb_link(
     post_date = embed_post_date or (dates_found[0] if dates_found else "")
 
     reasons: List[str] = []
+    if is_fb:
+        target_check_url = (og_url or (res.url if res else "") or raw_url).strip()
+        parsed_chk = urllib.parse.urlparse(target_check_url)
+        path_low = (parsed_chk.path or "").lower().rstrip("/")
+        qs_chk = urllib.parse.parse_qs(parsed_chk.query)
+        has_post_token = any(
+            seg in path_low
+            for seg in ("/posts/", "/permalink.php", "/story.php", "/videos/", "/video.php", "/reel/", "/reels/", "/watch", "/photo", "/photos/", "/share/p/", "/share/v/", "/share/r/", "/permalink/")
+        ) or ("story_fbid" in qs_chk) or ("fbid" in qs_chk) or ("v" in qs_chk and "/watch" in path_low)
+        segs = [s for s in path_low.split("/") if s]
+        is_profile_url = (
+            not has_post_token
+            and (
+                path_low == "/profile.php"
+                or len(segs) == 1 and segs[0] not in ("share",)
+                or (len(segs) >= 2 and segs[0] == "people")
+            )
+        )
+        low_content_chk = (content_text or "").lower()
+        is_profile_blurb = (
+            "đang ở trên facebook. tham gia facebook để kết nối" in low_content_chk
+            or "is on facebook. join facebook to connect" in low_content_chk
+        )
+        if is_profile_url or is_profile_blurb:
+            reasons.append("Đây là link trang cá nhân, không phải link bài viết")
+
     if require_public and visibility != "Công khai":
         reasons.append(f"Trạng thái '{visibility}' (chưa mở Công khai)")
 
