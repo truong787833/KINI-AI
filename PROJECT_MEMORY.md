@@ -1082,4 +1082,5 @@
 - **Nguyên nhân**: Khi cơ sở Đoàn chia sẻ lại bài viết công khai mà không viết thêm đoạn chữ mới (empty `content` trong `plugins/post.php`), `fetch_facebook_via_embed` bỏ qua không trả về `embed_post_date` (dù đã đọc được `data-utime` = `14/12/2026`), sau đó `extract_post_dates(content_text)` bắt nhầm ngày sự kiện viết trong nội dung bài (ví dụ *"Từ ngày 24/12/2026..."*).
 - **Khắc phục (`backend/fb_checker.py`)**:
   - Cho phép `fetch_facebook_via_embed` trả về `embed_post_date` ngay cả khi `content` rỗng (`if (content or embed_post_date)`).
+  - Cho phép `check_single_fb_link` nhận diện hợp lệ `Công khai` khi `fetch_facebook_via_embed` đọc được `post_date` hoặc `account_name` thật (kể cả bài chia sẻ không viết thêm caption bị redirect qua `/login/?next=...`).
   - Loại bỏ việc đoán `post_date` từ `content_text` (chỉ đọc từ metadata thời gian thật `embed_post_date` hoặc `pub_time`).

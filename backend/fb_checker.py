@@ -487,10 +487,15 @@ def check_single_fb_link(
             if embed_data.get("post_date"):
                 embed_post_date = embed_data["post_date"]
             if need_content:
-                if embed_data.get("visibility") == "Công khai" and embed_data.get("content") and not _is_fb_unavailable_text(embed_data.get("content", "")):
+                has_valid_embed = bool(
+                    embed_data.get("content")
+                    or embed_data.get("post_date")
+                    or (embed_data.get("account_name") and embed_data.get("account_name") != "Không khả dụng")
+                )
+                if embed_data.get("visibility") == "Công khai" and has_valid_embed and not _is_fb_unavailable_text(embed_data.get("content", "")):
                     login_blocked = False
                     unavailable_msg = False
-                    content_text = embed_data["content"]
+                    content_text = embed_data.get("content") or "(Chia sẻ bài viết công khai)"
                     if embed_data.get("account_name"):
                         account_name = embed_data["account_name"]
                     if embed_data.get("image") and not og_image:
