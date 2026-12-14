@@ -194,7 +194,7 @@ def fetch_facebook_via_embed(raw_url: str) -> Optional[Dict[str, Any]]:
                     clean_lines = [l.strip() for l in soup.get_text("\n", strip=True).split("\n") if len(l.strip()) > 30 and "facebook" not in l.lower()]
                     content = "\n\n".join(clean_lines[:6])
 
-                if content and not _is_fb_unavailable_text(content):
+                if (content or embed_post_date) and not _is_fb_unavailable_text(content or full_text):
                     return {
                         "visibility": "Công khai",
                         "account_name": author,
@@ -517,7 +517,7 @@ def check_single_fb_link(
     else:
         visibility = "Không đọc được nội dung"
 
-    dates_found = extract_post_dates(f"{pub_time} {content_text}")
+    dates_found = extract_post_dates(pub_time) if pub_time else []
     if not dates_found and pub_time:
         pt_clean = pub_time.strip()
         try:

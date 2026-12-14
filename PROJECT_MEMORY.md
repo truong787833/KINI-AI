@@ -1075,3 +1075,11 @@
 - **Khắc phục (`backend/fb_checker.py`)**:
   - Nhận diện nền tảng `"Threads"` (`threads.com` / `threads.net`), bóc tách chuẩn tên hiển thị & `@handle` từ `og:title` / `og:url` (ví dụ `Kiều Nương` + `ID: nuongthichmotminh`, `🌻` + `ID: k62_k69.hthanh`).
   - Bổ sung `fetch_threads_via_embed` đọc cổng `/embed` của Threads để lấy chính xác ngày giờ đăng (`dd/mm/yyyy HH:MM`) và tự quy đổi từ múi giờ gốc của Threads (`America/Los_Angeles` / PST) sang giờ Việt Nam (`GMT+7`).
+
+---
+
+### Mốc Nâng Cấp (2026-12-14): Sửa Lỗi Bắt Nhầm Ngày Sự Kiện Trong Nội Dung Bài Facebook (24/12 Thay Vì 14/12)
+- **Nguyên nhân**: Khi cơ sở Đoàn chia sẻ lại bài viết công khai mà không viết thêm đoạn chữ mới (empty `content` trong `plugins/post.php`), `fetch_facebook_via_embed` bỏ qua không trả về `embed_post_date` (dù đã đọc được `data-utime` = `14/12/2026`), sau đó `extract_post_dates(content_text)` bắt nhầm ngày sự kiện viết trong nội dung bài (ví dụ *"Từ ngày 24/12/2026..."*).
+- **Khắc phục (`backend/fb_checker.py`)**:
+  - Cho phép `fetch_facebook_via_embed` trả về `embed_post_date` ngay cả khi `content` rỗng (`if (content or embed_post_date)`).
+  - Loại bỏ việc đoán `post_date` từ `content_text` (chỉ đọc từ metadata thời gian thật `embed_post_date` hoặc `pub_time`).
